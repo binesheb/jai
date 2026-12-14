@@ -71,3 +71,8 @@ A clean installation must be able to:
 12. restore the backup into a clean environment;
 13. pass automated health checks;
 14. run without a cloud LLM.
+
+
+## Engineering governance
+
+This file remains the product staging and acceptance roadmap. The canonical engineering implementation, security and release gates are maintained in [IMPLEMENTATION-ROADMAP.md](IMPLEMENTATION-ROADMAP.md).
