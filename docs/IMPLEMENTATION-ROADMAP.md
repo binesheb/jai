@@ -81,3 +81,8 @@ Documentation-only changes may proceed. Production, credentials, personal data, 
 | Date | Result |
 |---|---|
 | 2026-12-14 | Baseline created; project-specific status NOT ASSESSED pending evidence-based audit |
+
+
+## Product roadmaps
+
+The high-level project milestones are in [roadmap.md](roadmap.md); product stages and POC acceptance are in [product-roadmap.md](product-roadmap.md). This document remains the canonical engineering implementation, security, test and release governance register.
