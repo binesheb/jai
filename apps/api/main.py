@@ -196,8 +196,8 @@ def bootstrap(payload: BootstrapRequest) -> dict:
         ).fetchone()
         org_id = row[0]
         user_id = conn.execute(
-            """INSERT INTO users (email, password_hash, display_name)
-               VALUES (%s, %s, %s) RETURNING id""",
+            """INSERT INTO users (email, password_hash, display_name, is_superadmin)
+               VALUES (%s, %s, %s, TRUE) RETURNING id""",
             (email, password_digest, payload.admin_name),
         ).fetchone()[0]
         conn.execute(
@@ -352,3 +352,32 @@ def analytics_overview(context: Annotated[dict, Depends(get_tenant_context)]) ->
         "currency": "INR",
         "note": "Sales values are lifetime totals; date filters and reconciliation are planned.",
     }
+
+
+class OrganizationCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+@app.post("/api/v1/organizations", status_code=201, tags=["organizations"])
+def create_organization(
+    payload: OrganizationCreate,
+    user: Annotated[dict, Depends(get_current_user)],
+) -> dict:
+    if not user["is_superadmin"]:
+        raise HTTPException(status_code=403, detail="Platform administrator role required")
+    with db_connect() as conn:
+        org_id = conn.execute(
+            "INSERT INTO organizations (name, slug) VALUES (%s, %s) RETURNING id",
+            (payload.name, payload.slug),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO organization_memberships (organization_id, user_id, role) VALUES (%s, %s, 'owner')",
+            (org_id, user["id"]),
+        )
+        conn.execute(
+            """INSERT INTO audit_events (organization_id, actor_user_id, action, resource_type, resource_id)
+               VALUES (%s, %s, 'organization.create', 'organization', %s)""",
+            (org_id, user["id"], str(org_id)),
+        )
+    return {"id": str(org_id), "name": payload.name, "slug": payload.slug, "status": "active"}
