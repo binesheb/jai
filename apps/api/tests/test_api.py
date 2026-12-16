@@ -1,6 +1,8 @@
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
-from main import app
+from main import CustomerCreate, app
 
 client = TestClient(app)
 
@@ -25,9 +27,6 @@ def test_protected_profile_requires_bearer_token():
     assert response.status_code == 401
 
 
-def test_customer_payload_validation_rejects_empty_code():
-    response = client.post(
-        "/api/v1/customers",
-        json={"customer_code": "", "full_name": "Test Customer"},
-    )
-    assert response.status_code == 422
+def test_customer_payload_rejects_empty_code():
+    with pytest.raises(ValidationError):
+        CustomerCreate.model_validate({"customer_code": "", "full_name": "Test Customer"})
