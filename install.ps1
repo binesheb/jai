@@ -417,31 +417,82 @@ function Wait-ForDocker([int]$TimeoutSeconds = 180) {
 
 function Ensure-Compose-Env {
   $envFile = Join-Path $RepoDir ".env"
-
+  $lines = @()
   if (Test-Path -LiteralPath $envFile) {
-    Log "Existing local .env found; preserving it."
-    return
+    try {
+      $lines = @(Get-Content -LiteralPath $envFile -ErrorAction Stop)
+    } catch {
+      throw "Could not safely read existing .env: $($_.Exception.Message)"
+    }
   }
 
-  $bytes = New-Object byte[] 32
-  $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-  try {
-    $rng.GetBytes($bytes)
-  } finally {
-    $rng.Dispose()
+  $values = @{}
+  foreach ($line in $lines) {
+    if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$') {
+      $values[$Matches[1]] = $Matches[2].Trim()
+    }
   }
 
-  $password = [Convert]::ToBase64String($bytes).Replace("+", "-").Replace("/", "_").Replace("=", "")
+  function New-JAISecret {
+    $bytes = New-Object byte[] 48
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    return [Convert]::ToBase64String($bytes).TrimEnd("=").Replace("+", "-").Replace("/", "_")
+  }
 
-  @(
-    "JAI_POSTGRES_DB=jai"
-    "JAI_POSTGRES_USER=jai"
-    "JAI_POSTGRES_PASSWORD=$password"
-    "JAI_POSTGRES_PORT=5432"
-    "JAI_REDIS_PORT=6379"
-  ) | Set-Content -Path $envFile -Encoding UTF8
+  $required = [ordered]@{
+    JAI_VERSION = "0.1.0"
+    JAI_API_PORT = "8000"
+    JAI_POSTGRES_DB = "jai"
+    JAI_POSTGRES_USER = "jai"
+    JAI_POSTGRES_PASSWORD = (New-JAISecret)
+    JAI_JWT_SECRET = (New-JAISecret)
+    JAI_BOOTSTRAP_TOKEN = (New-JAISecret)
+    JAI_ACCESS_TOKEN_MINUTES = "30"
+  }
 
-  Log "Created local JAI .env with a generated PostgreSQL password. The file is not committed."
+  $changedKeys = @()
+  foreach ($key in $required.Keys) {
+    $current = [string]$values[$key]
+    $placeholder = [string]::IsNullOrWhiteSpace($current) -or $current -match '^(?i)(change.?me|replace.?with|your.?secret)$'
+    if ($key -in @("JAI_POSTGRES_PASSWORD", "JAI_JWT_SECRET", "JAI_BOOTSTRAP_TOKEN")) {
+      $placeholder = $placeholder -or $current.Length -lt 32
+    }
+    if (-not $values.ContainsKey($key) -or $placeholder) {
+      $values[$key] = [string]$required[$key]
+      $changedKeys += $key
+    }
+  }
+
+  $output = @()
+  $written = @{}
+  foreach ($line in $lines) {
+    if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=') {
+      $key = $Matches[1]
+      if ($required.Contains($key)) {
+        if (-not $written.ContainsKey($key)) {
+          $output += "$key=$($values[$key])"
+          $written[$key] = $true
+        }
+      } else {
+        $output += $line
+      }
+    } else {
+      $output += $line
+    }
+  }
+  foreach ($key in $required.Keys) {
+    if (-not $written.ContainsKey($key)) {
+      $output += "$key=$($values[$key])"
+    }
+  }
+
+  $output | Set-Content -LiteralPath $envFile -Encoding UTF8
+  if ($changedKeys.Count -gt 0) {
+    Log ("Updated missing or invalid local deployment settings: " + ($changedKeys -join ", "))
+  } else {
+    Log "Existing local .env is complete; secrets and settings were preserved."
+  }
 }
 
 $Step = 0
