@@ -86,3 +86,19 @@ Documentation-only changes may proceed. Production, credentials, personal data, 
 ## Product roadmaps
 
 The high-level project milestones are in [roadmap.md](roadmap.md); product stages and POC acceptance are in [product-roadmap.md](product-roadmap.md). This document remains the canonical engineering implementation, security, test and release governance register.
+
+## Risk register and release exit criteria — 2026-12-17
+
+### Risk register
+| Risk | Severity | Status | Required evidence |
+|---|---|---|---|
+| Product scope and canonical roadmap drift across product roadmaps | Medium | NOT ASSESSED | Explicit cross-links and approved requirement traceability |
+| Authentication, authorization and data handling | NOT ASSESSED | NOT ASSESSED | Identify actual application surfaces, data classes and trust boundaries |
+| Dependency, license and supply-chain integrity | Medium | NOT ASSESSED | SCA, license report, SBOM and provenance |
+| Deployment and recovery assumptions | Medium | NOT ASSESSED | Deployment runbook, rollback and restore evidence |
+
+### Lifecycle and measurable release gates
+Before release, identify the actual project type and deployment model, map PRD requirements to implementation and tests, record architecture decisions, run relevant unit/integration tests, static analysis, dependency and secret scans, review licenses, produce an SBOM, review CI least privilege and document deployment/rollback. Apply OWASP ASVS 5.0 only if web/API surfaces exist, selecting a proportionate level after data-flow and threat review; otherwise use platform-specific guidance.
+
+### Ownership and residual risk
+Owners, due dates, deployment details and test evidence are NOT ASSESSED unless recorded in the work register. This addendum does not assert implementation or compliance.
