@@ -10,17 +10,6 @@ FROM organizations
 WHERE slug = 'jai-demo'
 ON CONFLICT (organization_id, code) DO NOTHING;
 
-INSERT INTO users (email, password_hash, display_name, is_superadmin)
-VALUES ('admin@jai.local', 'REPLACE_WITH_ARGON2ID_HASH', 'JAI Demo Administrator', TRUE)
-ON CONFLICT (email) DO NOTHING;
-
-INSERT INTO organization_memberships (organization_id, user_id, role)
-SELECT o.id, u.id, 'owner'
-FROM organizations o
-CROSS JOIN users u
-WHERE o.slug = 'jai-demo' AND u.email = 'admin@jai.local'
-ON CONFLICT (organization_id, user_id) DO NOTHING;
-
 INSERT INTO customers (organization_id, customer_code, full_name, mobile, city, marketing_consent)
 SELECT o.id, v.code, v.name, v.mobile, v.city, v.consent
 FROM organizations o
