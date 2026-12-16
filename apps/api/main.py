@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import re
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from uuid import UUID
@@ -14,7 +13,11 @@ from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field
 
 APP_VERSION = os.getenv("JAI_VERSION", "0.1.0")
-DATABASE_URL = os.getenv("JAI_DATABASE_URL", "")
+DB_HOST = os.getenv("JAI_DB_HOST", "postgres")
+DB_PORT = int(os.getenv("JAI_DB_PORT", "5432"))
+DB_NAME = os.getenv("JAI_POSTGRES_DB", "jai")
+DB_USER = os.getenv("JAI_POSTGRES_USER", "jai")
+DB_PASSWORD = os.getenv("JAI_POSTGRES_PASSWORD", "")
 JWT_SECRET = os.getenv("JAI_JWT_SECRET", "")
 BOOTSTRAP_TOKEN = os.getenv("JAI_BOOTSTRAP_TOKEN", "")
 JWT_ALGORITHM = "HS256"
@@ -31,9 +34,12 @@ password_hash = PasswordHash.recommended()
 
 
 def db_connect():
-    if not DATABASE_URL:
-        raise HTTPException(status_code=503, detail="Database is not configured")
-    return psycopg.connect(DATABASE_URL)
+    if not DB_PASSWORD:
+        raise HTTPException(status_code=503, detail="Database credentials are not configured")
+    return psycopg.connect(
+        host=DB_HOST, port=DB_PORT, dbname=DB_NAME,
+        user=DB_USER, password=DB_PASSWORD, connect_timeout=5,
+    )
 
 
 def require_runtime_secrets() -> None:
