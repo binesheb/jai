@@ -552,3 +552,108 @@ def customer_loyalty(
             for t in transactions
         ],
     }
+
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    display_name: str = Field(min_length=2, max_length=120)
+    password: str = Field(min_length=12, max_length=256)
+    role: str = Field(default="staff", pattern=r"^(admin|manager|analyst|staff|viewer|owner)$")
+
+
+@app.post("/api/v1/users", status_code=201, tags=["users", "RBAC"])
+def create_user(
+    payload: UserCreate,
+    context: Annotated[dict, Depends(require_roles("owner", "admin"))],
+) -> dict:
+    if payload.role == "owner" and context["role"] != "owner" and not context["user"]["is_superadmin"]:
+        raise HTTPException(status_code=403, detail="Only an organization owner can assign the owner role")
+    email = str(payload.email).lower()
+    with db_connect() as conn:
+        row = conn.execute(
+            "SELECT id FROM users WHERE lower(email) = lower(%s)",
+            (email,),
+        ).fetchone()
+        if row:
+            user_id = row[0]
+        else:
+            user_id = conn.execute(
+                """INSERT INTO users (email, password_hash, display_name)
+                   VALUES (%s, %s, %s) RETURNING id""",
+                (email, password_hash.hash(payload.password), payload.display_name),
+            ).fetchone()[0]
+        existing_membership = conn.execute(
+            """SELECT role FROM organization_memberships
+               WHERE organization_id = %s AND user_id = %s""",
+            (context["id"], user_id),
+        ).fetchone()
+        if existing_membership:
+            raise HTTPException(status_code=409, detail="User is already a member of this organization")
+        conn.execute(
+            """INSERT INTO organization_memberships (organization_id, user_id, role)
+               VALUES (%s, %s, %s)""",
+            (context["id"], user_id, payload.role),
+        )
+        conn.execute(
+            """INSERT INTO audit_events
+               (organization_id, actor_user_id, action, resource_type, resource_id)
+               VALUES (%s, %s, 'user.invite', 'user', %s)""",
+            (context["id"], context["user"]["id"], str(user_id)),
+        )
+    return {"user_id": str(user_id), "email": email, "display_name": payload.display_name, "role": payload.role}
+
+
+class LoyaltySettingsUpdate(BaseModel):
+    program_name: str = Field(min_length=2, max_length=100)
+    is_active: bool = True
+    points_per_100_currency: Decimal = Field(ge=0, max_digits=10, decimal_places=4)
+    minimum_redemption_points: int = Field(ge=0, le=100000000)
+
+
+@app.get("/api/v1/loyalty/settings", tags=["loyalty"])
+def get_loyalty_settings(context: Annotated[dict, Depends(get_tenant_context)]) -> dict:
+    with db_connect() as conn:
+        row = conn.execute(
+            """SELECT program_name, is_active, points_per_100_currency, minimum_redemption_points
+               FROM loyalty_program_settings WHERE organization_id = %s""",
+            (context["id"],),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Loyalty program settings not found")
+    return {
+        "program_name": row[0],
+        "is_active": row[1],
+        "points_per_100_currency": str(row[2]),
+        "minimum_redemption_points": row[3],
+    }
+
+
+@app.put("/api/v1/loyalty/settings", tags=["loyalty"])
+def update_loyalty_settings(
+    payload: LoyaltySettingsUpdate,
+    context: Annotated[dict, Depends(require_roles("owner", "admin"))],
+) -> dict:
+    with db_connect() as conn:
+        row = conn.execute(
+            """UPDATE loyalty_program_settings
+               SET program_name = %s, is_active = %s, points_per_100_currency = %s,
+                   minimum_redemption_points = %s, updated_at = now()
+               WHERE organization_id = %s
+               RETURNING program_name, is_active, points_per_100_currency, minimum_redemption_points""",
+            (payload.program_name, payload.is_active, payload.points_per_100_currency,
+             payload.minimum_redemption_points, context["id"]),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Loyalty program settings not found")
+        conn.execute(
+            """INSERT INTO audit_events
+               (organization_id, actor_user_id, action, resource_type, outcome)
+               VALUES (%s, %s, 'loyalty.settings.update', 'loyalty_program', 'success')""",
+            (context["id"], context["user"]["id"]),
+        )
+    return {
+        "program_name": row[0],
+        "is_active": row[1],
+        "points_per_100_currency": str(row[2]),
+        "minimum_redemption_points": row[3],
+    }
