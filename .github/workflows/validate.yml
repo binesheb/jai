@@ -22,7 +22,7 @@ jobs:
         run: python -m compileall -q apps/api
 
       - name: Validate Docker Compose
-        run: docker compose config
+        run: cp .env.example .env && docker compose config
 
       - name: Check required product files
         shell: bash
