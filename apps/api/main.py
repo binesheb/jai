@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from decimal import Decimal, ROUND_DOWN
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from uuid import UUID
@@ -381,3 +382,173 @@ def create_organization(
             (org_id, user["id"], str(org_id)),
         )
     return {"id": str(org_id), "name": payload.name, "slug": payload.slug, "status": "active"}
+
+
+class SaleItemInput(BaseModel):
+    product_id: UUID
+    quantity: Decimal = Field(gt=0, max_digits=12, decimal_places=3)
+    unit_price: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
+    discount_amount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=2)
+
+
+class SaleCreate(BaseModel):
+    external_sale_id: str = Field(min_length=1, max_length=100)
+    location_id: UUID
+    customer_id: UUID | None = None
+    sale_at: datetime
+    currency: str = Field(default="INR", min_length=3, max_length=3, pattern=r"^[A-Z]{3}$")
+    items: list[SaleItemInput] = Field(min_length=1, max_length=100)
+
+
+@app.post("/api/v1/sales", status_code=201, tags=["sales", "loyalty"])
+def create_sale(
+    payload: SaleCreate,
+    context: Annotated[dict, Depends(require_roles("owner", "admin", "manager", "staff"))],
+) -> dict:
+    if payload.sale_at.tzinfo is None or payload.sale_at.utcoffset() is None:
+        raise HTTPException(status_code=422, detail="sale_at must include a timezone offset")
+
+    organization_id = context["id"]
+    item_values = []
+    gross = Decimal("0.00")
+    total_discount = Decimal("0.00")
+    product_ids = [item.product_id for item in payload.items]
+
+    for item in payload.items:
+        line_gross = (item.quantity * item.unit_price).quantize(Decimal("0.01"))
+        if item.discount_amount > line_gross:
+            raise HTTPException(status_code=422, detail="An item discount cannot exceed its line value")
+        line_total = line_gross - item.discount_amount
+        gross += line_gross
+        total_discount += item.discount_amount
+        item_values.append((item, line_gross, line_total))
+
+    net = gross - total_discount
+    with db_connect() as conn:
+        if conn.execute(
+            "SELECT 1 FROM locations WHERE id = %s AND organization_id = %s AND status = 'active'",
+            (payload.location_id, organization_id),
+        ).fetchone() is None:
+            raise HTTPException(status_code=404, detail="Active location not found in this organization")
+        if payload.customer_id and conn.execute(
+            "SELECT 1 FROM customers WHERE id = %s AND organization_id = %s",
+            (payload.customer_id, organization_id),
+        ).fetchone() is None:
+            raise HTTPException(status_code=404, detail="Customer not found in this organization")
+        found_products = conn.execute(
+            "SELECT id FROM products WHERE organization_id = %s AND id = ANY(%s) AND active = TRUE",
+            (organization_id, product_ids),
+        ).fetchall()
+        if len({row[0] for row in found_products}) != len(set(product_ids)):
+            raise HTTPException(status_code=404, detail="One or more products are unavailable in this organization")
+        if conn.execute(
+            "SELECT 1 FROM sales WHERE organization_id = %s AND external_sale_id = %s",
+            (organization_id, payload.external_sale_id),
+        ).fetchone():
+            raise HTTPException(status_code=409, detail="This external sale ID has already been imported")
+
+        sale_id = conn.execute(
+            """INSERT INTO sales
+               (organization_id, location_id, customer_id, external_sale_id, sale_at,
+                gross_amount, discount_amount, net_amount, currency)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+               RETURNING id""",
+            (organization_id, payload.location_id, payload.customer_id, payload.external_sale_id,
+             payload.sale_at, gross, total_discount, net, payload.currency),
+        ).fetchone()[0]
+
+        for item, line_gross, line_total in item_values:
+            conn.execute(
+                """INSERT INTO sale_items
+                   (organization_id, sale_id, product_id, quantity, unit_price, discount_amount, line_total)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                (organization_id, sale_id, item.product_id, item.quantity, item.unit_price,
+                 item.discount_amount, line_total),
+            )
+
+        points_earned = 0
+        if payload.customer_id:
+            loyalty = conn.execute(
+                """SELECT is_active, points_per_100_currency
+                   FROM loyalty_program_settings WHERE organization_id = %s""",
+                (organization_id,),
+            ).fetchone()
+            if loyalty and loyalty[0]:
+                points_earned = int(
+                    (net / Decimal("100") * loyalty[1]).to_integral_value(rounding=ROUND_DOWN)
+                )
+                if points_earned > 0:
+                    conn.execute(
+                        """INSERT INTO loyalty_accounts (organization_id, customer_id)
+                           VALUES (%s, %s) ON CONFLICT (customer_id) DO NOTHING""",
+                        (organization_id, payload.customer_id),
+                    )
+                    account_id = conn.execute(
+                        """SELECT id FROM loyalty_accounts
+                           WHERE organization_id = %s AND customer_id = %s FOR UPDATE""",
+                        (organization_id, payload.customer_id),
+                    ).fetchone()[0]
+                    conn.execute(
+                        """INSERT INTO loyalty_transactions
+                           (organization_id, loyalty_account_id, type, points, reference_type, reference_id, description)
+                           VALUES (%s, %s, 'earn', %s, 'sale', %s, 'Points earned from sale')""",
+                        (organization_id, account_id, points_earned, str(sale_id)),
+                    )
+                    conn.execute(
+                        """UPDATE loyalty_accounts
+                           SET points_balance = points_balance + %s, updated_at = now()
+                           WHERE id = %s AND organization_id = %s""",
+                        (points_earned, account_id, organization_id),
+                    )
+
+        conn.execute(
+            """INSERT INTO audit_events
+               (organization_id, actor_user_id, action, resource_type, resource_id)
+               VALUES (%s, %s, 'sale.create', 'sale', %s)""",
+            (organization_id, context["user"]["id"], str(sale_id)),
+        )
+
+    return {
+        "id": str(sale_id),
+        "external_sale_id": payload.external_sale_id,
+        "gross_amount": str(gross),
+        "discount_amount": str(total_discount),
+        "net_amount": str(net),
+        "currency": payload.currency,
+        "items_count": len(item_values),
+        "loyalty_points_earned": points_earned,
+    }
+
+
+@app.get("/api/v1/customers/{customer_id}/loyalty", tags=["loyalty"])
+def customer_loyalty(
+    customer_id: UUID,
+    context: Annotated[dict, Depends(get_tenant_context)],
+) -> dict:
+    with db_connect() as conn:
+        row = conn.execute(
+            """SELECT la.id, la.tier, la.points_balance
+               FROM loyalty_accounts la
+               JOIN customers c ON c.id = la.customer_id
+               WHERE la.organization_id = %s AND la.customer_id = %s
+                 AND c.organization_id = %s""",
+            (context["id"], customer_id, context["id"]),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Loyalty account not found")
+        transactions = conn.execute(
+            """SELECT type, points, description, created_at
+               FROM loyalty_transactions
+               WHERE organization_id = %s AND loyalty_account_id = %s
+               ORDER BY created_at DESC LIMIT 20""",
+            (context["id"], row[0]),
+        ).fetchall()
+    return {
+        "account_id": str(row[0]),
+        "tier": row[1],
+        "points_balance": row[2],
+        "recent_transactions": [
+            {"type": t[0], "points": t[1], "description": t[2], "created_at": t[3].isoformat()}
+            for t in transactions
+        ],
+    }
