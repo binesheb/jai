@@ -102,3 +102,25 @@ Before release, identify the actual project type and deployment model, map PRD r
 
 ### Ownership and residual risk
 Owners, due dates, deployment details and test evidence are NOT ASSESSED unless recorded in the work register. This addendum does not assert implementation or compliance.
+
+
+## Governance addendum — milestones, operations and observability
+
+This addendum supplements the existing canonical roadmap. It does not claim implementation or verification of any control.
+
+### Phased milestones and ownership
+
+| Phase | Deliverable | Owner | Status | Dependencies | Acceptance evidence |
+|---|---|---|---|---|---|
+| 1. Requirements and design | Confirm lifecycle, PRD traceability, architecture, threat model and ADRs | NOT ASSIGNED | NOT ASSESSED | Product context | Reviewed requirement-to-component/test mapping and ADR record |
+| 2. Implementation | Deliver prioritized features and remediation tasks with unit/integration/regression tests | NOT ASSIGNED | NOT ASSESSED | Phase 1 | Reproducible build and passing automated tests |
+| 3. Security and quality | Complete SAST, SCA, secret, license, privacy and supply-chain reviews appropriate to project type | NOT ASSIGNED | NOT ASSESSED | Phase 2 | Scan evidence; critical/high findings dispositioned before release |
+| 4. Release and operations | Validate deployment, rollback, monitoring, incident response and recovery | NOT ASSIGNED | NOT ASSESSED | Phase 3 | Release evidence, rollback rehearsal and restore evidence where stateful |
+
+### Operations and observability
+
+Define health checks, structured logs, metrics, error/latency or device-health signals, alert thresholds, audit events, escalation paths, retention limits and runbook links. Web services should monitor request/error/latency and authorization-denial rates; device/software-update projects should monitor update verification, activation, rollback and recovery; data-processing projects should monitor job freshness, failures and data-quality outcomes. Do not log credentials, tokens, personal data or raw customer/employee payloads unless explicitly necessary and protected. Current implementation and runtime evidence: NOT ASSESSED.
+
+### Security and release gates
+
+Use NIST SSDF SP 800-218 v1.1 as the SDLC baseline. For web/API components, select and document a proportionate OWASP ASVS 5.0.0 verification level and map applicable versioned requirements; classify weaknesses with CWE and use OWASP Top 10/Cheat Sheets. For other project types, use relevant CIS and platform/vendor hardening guidance. Review least-privilege CI, protected reviews, reproducible builds, unit/integration tests, SAST, SCA, secret scanning, license review, IaC/container scanning where applicable, SBOM, signed/provenanced artifacts where feasible, deployment/rollback and backup-restore evidence for stateful systems. Apply SLSA v1.2 and OpenSSF Scorecard practices proportionately. A checklist is not certification. Status remains NOT ASSESSED until test output, evidence reference, reviewer and date are recorded.
