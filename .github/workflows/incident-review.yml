@@ -30,8 +30,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Rewrite incident log into a resolution checklist
-        if: github.event_name == 'issues' && github.event.issue.state == 'open' && startsWith(github.event.issue.title, 'JAI Bootstrap Incident -')
-        if: github.event_name == 'issues' && github.event.issue.state == 'open' && startsWith(github.event.issue.title, 'JAI Bootstrap Incident -')
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
