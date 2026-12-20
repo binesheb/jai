@@ -70,12 +70,12 @@ BEGIN
         RAISE EXCEPTION 'restricted jai_ai database role is missing or over-privileged';
     END IF;
 
-    IF NOT has_table_privilege('jai_ai', 'public.sales', 'SELECT')
-       OR NOT has_table_privilege('jai_ai', 'public.customers', 'SELECT')
-       OR NOT has_table_privilege('jai_ai', 'public.knowledge_chunks', 'SELECT')
-       OR NOT has_table_privilege('jai_ai', 'public.audit_events', 'INSERT')
+    IF NOT has_column_privilege('jai_ai', 'public.sales', 'net_amount', 'SELECT')
+       OR NOT has_column_privilege('jai_ai', 'public.customers', 'full_name', 'SELECT')
+       OR NOT has_column_privilege('jai_ai', 'public.knowledge_chunks', 'embedding', 'SELECT')
+       OR NOT has_column_privilege('jai_ai', 'public.audit_events', 'action', 'INSERT')
        OR NOT has_sequence_privilege('jai_ai', 'public.audit_events_id_seq', 'USAGE') THEN
-        RAISE EXCEPTION 'AI role lacks required read/audit privileges';
+        RAISE EXCEPTION 'AI role lacks required column-scoped read/audit privileges';
     END IF;
 
     IF has_table_privilege('jai_ai', 'public.sales', 'INSERT')
@@ -85,7 +85,11 @@ BEGIN
        OR has_table_privilege('jai_ai', 'public.organization_memberships', 'SELECT')
        OR has_table_privilege('jai_ai', 'public.audit_events', 'SELECT')
        OR has_sequence_privilege('jai_ai', 'public.audit_events_id_seq', 'SELECT')
-       OR has_table_privilege('jai_ai', 'public.jai_schema_migrations', 'SELECT') THEN
+       OR has_table_privilege('jai_ai', 'public.jai_schema_migrations', 'SELECT')
+       OR has_column_privilege('jai_ai', 'public.customers', 'mobile', 'SELECT')
+       OR has_column_privilege('jai_ai', 'public.customers', 'email', 'SELECT')
+       OR has_column_privilege('jai_ai', 'public.customers', 'birthday', 'SELECT')
+       OR has_column_privilege('jai_ai', 'public.audit_events', 'correlation_id', 'INSERT') THEN
         RAISE EXCEPTION 'AI role has excess business, identity, audit or migration privileges';
     END IF;
 
