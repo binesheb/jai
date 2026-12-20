@@ -33,7 +33,7 @@ jobs:
 
       - name: Boot PostgreSQL and apply migrations
         run: |
-          docker compose up -d migrate
+          docker compose run --rm migrate
           for attempt in $(seq 1 30); do
             if docker compose exec -T postgres pg_isready -U jai -d jai; then break; fi
             sleep 2
