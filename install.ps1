@@ -991,7 +991,7 @@ try {
     $healthy = $false
     while ((Get-Date) -lt $healthDeadline) {
       $states = @()
-      foreach ($container in @("repo-postgres-1","repo-redis-1")) {
+      foreach ($container in @("repo-postgres-1","repo-redis-1","repo-api-1")) {
         try {
           $inspectJson = & docker inspect --format "{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}no-health{{end}}" $container 2>&1
           $stateText = ($inspectJson | Select-Object -First 1).ToString()
@@ -1001,16 +1001,17 @@ try {
         }
       }
       Log "SERVICE HEALTH POLL :: $($states -join '; ')"
-      $healthy = ($states.Count -eq 2 -and
+      $healthy = ($states.Count -eq 3 -and
         $states[0] -match "=$([regex]::Escape('running'))\|healthy$" -and
-        $states[1] -match "=$([regex]::Escape('running'))\|healthy$")
+        $states[1] -match "=$([regex]::Escape('running'))\|healthy$" -and
+        $states[2] -match "=$([regex]::Escape('running'))\|healthy$")
       if ($healthy) { break }
       Start-Sleep -Seconds 5
     }
     if (-not $healthy) {
       throw "JAI services did not reach healthy state within 180 seconds."
     }
-    Log "JAI service health gate PASSED: postgres and redis are healthy."
+    Log "JAI service health gate PASSED: API, postgres and redis are healthy."
   } catch {
     Log "JAI service health gate failed after docker compose startup. Collecting Docker volume/container diagnostics before recovery." "ERROR"
     try {
