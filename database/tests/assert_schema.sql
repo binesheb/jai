@@ -92,10 +92,10 @@ BEGIN
         RAISE EXCEPTION 'AI role inherits application or administrator privileges';
     END IF;
 END;
-$;
+$$;
 
 
-DO $
+DO $$
 DECLARE
     tenant_table TEXT;
 BEGIN
