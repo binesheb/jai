@@ -67,3 +67,4 @@ jobs:
           test -f database/migrations/004_tenant_integrity.sql
           test -f database/migrations/005_loyalty_program.sql
           test -f database/migrations/006_tenant_row_security.sql
+          test -f database/migrations/007_secure_loyalty_trigger.sql
