@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+import pytest
+
+import ai_service
+
+
+def test_chunk_text_splits_long_content_with_overlap():
+    text = " ".join(f"word{i}" for i in range(600))
+    chunks = ai_service.chunk_text(text, max_chars=300, overlap=40)
+    assert len(chunks) > 2
+    assert all(len(chunk) <= 300 for chunk in chunks)
+    assert chunks[0].split()[-1] in chunks[1].split()
+
+
+def test_chunk_text_handles_empty_content():
+    assert ai_service.chunk_text("   \n  ") == []
+
+
+def test_embed_texts_validates_embedding_dimensions(monkeypatch):
+    monkeypatch.setattr(
+        ai_service,
+        "_ollama_request",
+        lambda *_args, **_kwargs: {"embeddings": [[0.1] * ai_service.VECTOR_DIMENSIONS]},
+    )
+    result = ai_service.embed_texts(["test text"])
+    assert len(result) == 1
+    assert len(result[0]) == 768
+
+
+def test_embed_texts_rejects_wrong_vector_dimension(monkeypatch):
+    monkeypatch.setattr(
+        ai_service,
+        "_ollama_request",
+        lambda *_args, **_kwargs: {"embeddings": [[0.1, 0.2]]},
+    )
+    with pytest.raises(ai_service.AIServiceError, match="dimension mismatch"):
+        ai_service.embed_texts(["test text"])
+
+
+def test_runtime_status_reports_configured_models(monkeypatch):
+    monkeypatch.setattr(ai_service, "CHAT_MODEL", "qwen3:8b")
+    monkeypatch.setattr(
+        ai_service,
+        "_ollama_request",
+        lambda *_args, **_kwargs: {
+            "models": [{"name": "qwen3:8b"}, {"name": "embeddinggemma:latest"}]
+        },
+    )
+    status = ai_service.get_runtime_status()
+    assert status["runtime_available"] is True
+    assert status["chat_model_available"] is True
+    assert status["embedding_model_available"] is True
+
+
+def test_runtime_status_degrades_cleanly_when_ollama_is_offline(monkeypatch):
+    def unavailable(*_args, **_kwargs):
+        raise ai_service.AIServiceError("runtime offline")
+
+    monkeypatch.setattr(ai_service, "_ollama_request", unavailable)
+    status = ai_service.get_runtime_status()
+    assert status["runtime_available"] is False
+    assert status["available_models"] == []
+    assert status["message"] == "runtime offline"
+
+
+def test_chat_requires_explicit_hardware_selected_model(monkeypatch):
+    monkeypatch.setattr(ai_service, "CHAT_MODEL", "")
+    with pytest.raises(ai_service.AIServiceError, match="No local chat model is configured"):
+        ai_service.run_chat(None, None, None, "Summarize sales")
+
+
+def test_ai_tools_are_a_fixed_read_only_allowlist():
+    names = {tool["function"]["name"] for tool in ai_service.AI_TOOLS}
+    assert names == {
+        "get_sales_summary",
+        "get_location_sales",
+        "get_customer_loyalty",
+        "get_top_products",
+    }
+    assert all(tool["type"] == "function" for tool in ai_service.AI_TOOLS)
