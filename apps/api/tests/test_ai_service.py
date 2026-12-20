@@ -53,9 +53,11 @@ def test_runtime_status_reports_configured_models(monkeypatch):
     assert status["embedding_model_available"] is True
 
 
-def test_explicit_model_tag_requires_exact_match():
+def test_ollama_model_names_match_only_the_configured_tag_or_latest_alias():
     assert ai_service._model_is_available("qwen3:8b", ["qwen3:14b"]) is False
     assert ai_service._model_is_available("qwen3:8b", ["qwen3:8b"]) is True
+    assert ai_service._model_is_available("qwen3", ["qwen3:14b"]) is False
+    assert ai_service._model_is_available("qwen3", ["qwen3:latest"]) is True
     assert ai_service._model_is_available("embeddinggemma", ["embeddinggemma:latest"]) is True
 
 
