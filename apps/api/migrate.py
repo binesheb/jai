@@ -178,6 +178,9 @@ def main() -> None:
                 sql.SQL("GRANT INSERT ON TABLE public.audit_events TO {}").format(ai_role)
             )
             conn.execute(sql.SQL("REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {}").format(ai_role))
+            conn.execute(
+                sql.SQL("GRANT USAGE ON SEQUENCE public.audit_events_id_seq TO {}").format(ai_role)
+            )
             print(f"[OK] Application role {APP_USER} has least-privilege DML access.")
             print(f"[OK] AI role {AI_USER} has tenant-scoped read access and audit-only inserts.")
         finally:
