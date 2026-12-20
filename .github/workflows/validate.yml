@@ -120,6 +120,7 @@ jobs:
           test -f database/migrations/001_core.sql
           test -f database/migrations/002_crm_sales_loyalty.sql
           test -f database/migrations/003_knowledge.sql
+          test -f database/migrations/008_knowledge_vector_index.sql
           test -f database/migrations/004_tenant_integrity.sql
           test -f database/migrations/005_loyalty_program.sql
           test -f database/migrations/006_tenant_row_security.sql
