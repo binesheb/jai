@@ -432,11 +432,14 @@ def list_sales(
 @app.get("/api/v1/analytics/overview", tags=["analytics"])
 def analytics_overview(context: Annotated[dict, Depends(get_tenant_context)]) -> dict:
     with db_connect(context["id"]) as conn:
-        row = conn.execute(
-            """SELECT count(*), coalesce(sum(net_amount), 0), coalesce(avg(net_amount), 0)
-               FROM sales WHERE organization_id = %s""",
+        sales_rows = conn.execute(
+            """SELECT currency, count(*), coalesce(sum(net_amount), 0), coalesce(avg(net_amount), 0)
+               FROM sales
+               WHERE organization_id = %s
+               GROUP BY currency
+               ORDER BY currency""",
             (context["id"],),
-        ).fetchone()
+        ).fetchall()
         customer_count = conn.execute(
             "SELECT count(*) FROM customers WHERE organization_id = %s", (context["id"],)
         ).fetchone()[0]
@@ -445,12 +448,18 @@ def analytics_overview(context: Annotated[dict, Depends(get_tenant_context)]) ->
             (context["id"],),
         ).fetchone()[0]
     return {
-        "sales_count": row[0],
-        "net_sales": str(row[1]),
-        "average_sale": str(row[2]),
+        "sales_count": sum(int(row[1]) for row in sales_rows),
+        "sales_by_currency": [
+            {
+                "currency": row[0].strip(),
+                "sales_count": int(row[1]),
+                "net_sales": str(row[2]),
+                "average_sale": str(row[3]),
+            }
+            for row in sales_rows
+        ],
         "customer_count": customer_count,
         "active_location_count": location_count,
-        "currency": "INR",
         "note": "Sales values are lifetime totals; date filters and reconciliation are planned.",
     }
 

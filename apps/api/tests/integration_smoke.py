@@ -134,6 +134,25 @@ def test_complete_tenant_scoped_business_flow():
         assert loyalty_one.status_code == 200, loyalty_one.text
         assert loyalty_one.json()["points_balance"] == 10
 
+        foreign_currency_sale = client.post(
+            "/api/v1/sales",
+            headers=org_one_headers,
+            json={
+                "external_sale_id": "SALE-ONE-USD",
+                "location_id": location_one,
+                "customer_id": customer_one,
+                "sale_at": datetime.now(timezone.utc).isoformat(),
+                "currency": "USD",
+                "items": [{
+                    "product_id": product_one,
+                    "quantity": 1,
+                    "unit_price": 50,
+                    "discount_amount": 0,
+                }],
+            },
+        )
+        assert foreign_currency_sale.status_code == 201, foreign_currency_sale.text
+
         org_two_response = client.post(
             "/api/v1/organizations",
             headers=auth,
@@ -198,7 +217,7 @@ def test_complete_tenant_scoped_business_flow():
 
         sales_one = client.get("/api/v1/sales", headers=org_one_headers).json()
         sales_two = client.get("/api/v1/sales", headers=org_two_headers).json()
-        assert [item["external_sale_id"] for item in sales_one["items"]] == ["SALE-ONE"]
+        assert {item["external_sale_id"] for item in sales_one["items"]} == {"SALE-ONE", "SALE-ONE-USD"}
         assert [item["external_sale_id"] for item in sales_two["items"]] == ["SALE-TWO"]
 
         hidden_loyalty = client.get(
@@ -209,7 +228,15 @@ def test_complete_tenant_scoped_business_flow():
 
         overview_one = client.get("/api/v1/analytics/overview", headers=org_one_headers).json()
         overview_two = client.get("/api/v1/analytics/overview", headers=org_two_headers).json()
-        assert overview_one["sales_count"] == 1
+        assert overview_one["sales_count"] == 2
         assert overview_one["customer_count"] == 1
+        assert {
+            item["currency"]: item["sales_count"]
+            for item in overview_one["sales_by_currency"]
+        } == {"INR": 1, "USD": 1}
+        assert {
+            item["currency"]: item["sales_count"]
+            for item in overview_two["sales_by_currency"]
+        } == {"INR": 1}
         assert overview_two["sales_count"] == 1
         assert overview_two["customer_count"] == 1
