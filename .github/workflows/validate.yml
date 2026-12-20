@@ -30,10 +30,23 @@ jobs:
         run: python -m pytest -q
 
       - name: Validate Docker Compose
-        run: cp .env.example .env && docker compose config
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.ai-download.yml --profile ai config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.ai-gpu.yml --profile ai config --quiet
 
       - name: Validate browser JavaScript
         run: node --check apps/web/app.js
+
+      - name: Validate AI model provisioning PowerShell
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/scripts/ai/pull-models.ps1", [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Format-List | Out-String | Write-Error }
+
 
       - name: Validate Nginx configuration
         run: docker compose run --rm --no-deps web nginx -t
@@ -94,6 +107,11 @@ jobs:
           test -f apps/web/Dockerfile
           test -f apps/api/migrate.py
           test -f apps/api/tests/integration_smoke.py
+          test -f apps/api/ai_service.py
+          test -f apps/api/tests/test_ai_service.py
+          test -f scripts/ai/pull-models.ps1
+          test -f docker-compose.ai-gpu.yml
+          test -f docker-compose.ai-download.yml
           test -f docker-compose.yml
           test -f docs/architecture.md
           test -f docs/security.md
