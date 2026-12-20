@@ -57,6 +57,34 @@ def test_complete_tenant_scoped_business_flow():
         assert customer_one_response.status_code == 201, customer_one_response.text
         customer_one = customer_one_response.json()["id"]
 
+        staff_password = "CI-Staff-Password-123!"
+        staff_user = client.post(
+            "/api/v1/users",
+            headers=org_one_headers,
+            json={
+                "email": "staff@integration.example.com",
+                "display_name": "Integration Staff",
+                "password": staff_password,
+                "role": "staff",
+            },
+        )
+        assert staff_user.status_code == 201, staff_user.text
+        staff_login = client.post(
+            "/api/v1/auth/token",
+            data={"username": "staff@integration.example.com", "password": staff_password},
+        )
+        assert staff_login.status_code == 200, staff_login.text
+        staff_headers = {
+            "Authorization": f"Bearer {staff_login.json()['access_token']}",
+            "X-Organization-ID": org_one,
+        }
+        denied_product = client.post(
+            "/api/v1/products",
+            headers=staff_headers,
+            json={"sku": "STAFF-FORBIDDEN", "name": "Must Not Be Created"},
+        )
+        assert denied_product.status_code == 403
+
         product_one_response = client.post(
             "/api/v1/products",
             headers=org_one_headers,
