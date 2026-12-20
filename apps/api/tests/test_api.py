@@ -55,3 +55,9 @@ def test_product_creation_requires_authentication():
 def test_sales_listing_requires_authentication():
     response = client.get("/api/v1/sales")
     assert response.status_code == 401
+
+
+
+def test_organization_discovery_requires_authentication():
+    response = client.get("/api/v1/organizations")
+    assert response.status_code == 401
