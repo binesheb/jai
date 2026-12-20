@@ -369,6 +369,7 @@ def run_chat(
     organization_id: UUID,
     user_id: UUID,
     question: str,
+    history: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     if not CHAT_MODEL:
         raise AIServiceError("No local chat model is configured. Set JAI_CHAT_MODEL in the .env file and pull that model.")
@@ -397,10 +398,11 @@ def run_chat(
         "Knowledge excerpts for this request:\n"
         + (source_context if source_context else "(No matching knowledge documents were found.)")
     )
-    messages: list[dict[str, Any]] = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": question},
-    ]
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
+    for turn in (history or [])[-10:]:
+        if turn.get("role") in {"user", "assistant"} and isinstance(turn.get("content"), str):
+            messages.append({"role": turn["role"], "content": turn["content"][:4000]})
+    messages.append({"role": "user", "content": question})
     tools_used: list[str] = []
 
     for _ in range(4):
