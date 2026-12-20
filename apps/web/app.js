@@ -11,7 +11,8 @@ const appMessage = $("#app-message");
 
 function notify(target, message, isError = false) {
   target.textContent = message || "";
-  target.style.color = isError ? "#b34e36" : "#267a56";
+  target.classList.toggle("error", Boolean(isError && message));
+  target.classList.toggle("success", Boolean(!isError && message));
 }
 
 function escapeHtml(value) {
