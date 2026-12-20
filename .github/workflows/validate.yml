@@ -46,6 +46,13 @@ jobs:
           done
           docker compose exec -T postgres psql -U jai_admin -d jai -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';"
           docker compose exec -T postgres psql -U jai_admin -d jai -v ON_ERROR_STOP=1 < database/tests/assert_schema.sql
+          docker compose up -d api
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health/ready >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8000/health/ready >/dev/null
+          docker compose exec -T -e JAI_RUN_DB_INTEGRATION=1 api python -m pytest -q -p no:cacheprovider tests/integration_smoke.py
           docker compose down -v
 
       - name: Check required product files
@@ -56,6 +63,7 @@ jobs:
           test -f apps/web/app.js
           test -f apps/web/nginx.conf
           test -f apps/api/migrate.py
+          test -f apps/api/tests/integration_smoke.py
           test -f docker-compose.yml
           test -f docs/architecture.md
           test -f docs/security.md
