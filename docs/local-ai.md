@@ -77,7 +77,7 @@ There are no AI write tools in this stage. Sales, customer, product, loyalty and
 
 ## Prompt-injection and tenant controls
 
-- Retrieved documents are treated as untrusted reference data.
+- Retrieved documents are treated as untrusted reference data and passed to the model as tool-result content, never concatenated into the system prompt.
 - Instructions embedded in a document are not trusted.
 - The model cannot choose a tenant.
 - The API establishes tenant context after membership authorization.
