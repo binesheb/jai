@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from main import app
+from main import ai_db_connect, app
 
 
 @pytest.mark.skipif(
@@ -219,6 +219,12 @@ def test_complete_tenant_scoped_business_flow():
         sales_two = client.get("/api/v1/sales", headers=org_two_headers).json()
         assert {item["external_sale_id"] for item in sales_one["items"]} == {"SALE-ONE", "SALE-ONE-USD"}
         assert [item["external_sale_id"] for item in sales_two["items"]] == ["SALE-TWO"]
+
+        # The AI connection can read tenant-scoped business facts, but its
+        # database role has no access to other tenants or identity tables.
+        with ai_db_connect(org_one) as ai_conn:
+            assert ai_conn.execute("SELECT count(*) FROM sales").fetchone()[0] == 2
+            assert ai_conn.execute("SELECT count(*) FROM customers").fetchone()[0] == 1
 
         hidden_loyalty = client.get(
             f"/api/v1/customers/{customer_two}/loyalty",

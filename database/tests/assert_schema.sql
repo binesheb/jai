@@ -67,6 +67,59 @@ BEGIN
     IF has_schema_privilege('jai_app', 'public', 'CREATE') THEN
         RAISE EXCEPTION 'application role can create database objects';
     END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_roles
+        WHERE rolname = 'jai_ai'
+          AND rolcanlogin
+          AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
+          AND NOT rolbypassrls AND NOT rolinherit
+    ) THEN
+        RAISE EXCEPTION 'restricted jai_ai database role is missing or over-privileged';
+    END IF;
+
+    IF NOT has_table_privilege('jai_ai', 'public.sales', 'SELECT')
+       OR NOT has_table_privilege('jai_ai', 'public.customers', 'SELECT')
+       OR NOT has_table_privilege('jai_ai', 'public.knowledge_chunks', 'SELECT')
+       OR NOT has_table_privilege('jai_ai', 'public.audit_events', 'INSERT') THEN
+        RAISE EXCEPTION 'AI role lacks required read/audit privileges';
+    END IF;
+
+    IF has_table_privilege('jai_ai', 'public.sales', 'INSERT')
+       OR has_table_privilege('jai_ai', 'public.sales', 'UPDATE')
+       OR has_table_privilege('jai_ai', 'public.sales', 'DELETE')
+       OR has_table_privilege('jai_ai', 'public.users', 'SELECT')
+       OR has_table_privilege('jai_ai', 'public.organization_memberships', 'SELECT')
+       OR has_table_privilege('jai_ai', 'public.audit_events', 'SELECT')
+       OR has_table_privilege('jai_ai', 'public.jai_schema_migrations', 'SELECT') THEN
+        RAISE EXCEPTION 'AI role has excess business, identity, audit or migration privileges';
+    END IF;
+
+    IF pg_has_role('jai_ai', 'jai_app', 'MEMBER')
+       OR pg_has_role('jai_ai', 'jai_admin', 'MEMBER') THEN
+        RAISE EXCEPTION 'AI role inherits application or administrator privileges';
+    END IF;
+END;
+$;
+
+
+DO $$
+DECLARE
+    tenant_table TEXT;
+BEGIN
+    FOREACH tenant_table IN ARRAY ARRAY[
+        'locations', 'customers', 'products', 'sales', 'sale_items',
+        'loyalty_accounts', 'loyalty_transactions', 'loyalty_program_settings',
+        'audit_events', 'knowledge_documents', 'knowledge_chunks'
+    ] LOOP
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_class
+            WHERE relname = tenant_table AND relrowsecurity = TRUE
+        ) THEN
+            RAISE EXCEPTION 'row-level security is not enabled on %', tenant_table;
+        END IF;
+    END LOOP;
+
 END;
 $$;
 
