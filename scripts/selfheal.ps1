@@ -119,6 +119,9 @@ function Ensure-Compose-Env {
 
   try {
     $output | Set-Content -LiteralPath $envFile -Encoding UTF8 -ErrorAction Stop
+    $currentIdentity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    & icacls.exe $envFile /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" "${currentIdentity}:(F)" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not restrict access to the JAI .env secrets file." }
     if ($changedKeys.Count -gt 0) {
       Log ("Updated missing or invalid local deployment settings: " + ($changedKeys -join ", "))
     } else {
