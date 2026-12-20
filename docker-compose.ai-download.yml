@@ -1,0 +1,10 @@
+services:
+  ollama:
+    networks:
+      - backend
+      - ai_egress
+
+networks:
+  ai_egress:
+    driver: bridge
+    internal: false
