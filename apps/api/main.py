@@ -430,11 +430,14 @@ def list_sales(
 @app.get("/api/v1/analytics/overview", tags=["analytics"])
 def analytics_overview(context: Annotated[dict, Depends(get_tenant_context)]) -> dict:
     with db_connect(context["id"]) as conn:
-        row = conn.execute(
-            """SELECT count(*), coalesce(sum(net_amount), 0), coalesce(avg(net_amount), 0)
-               FROM sales WHERE organization_id = %s""",
+        sales_rows = conn.execute(
+            """SELECT currency, count(*), coalesce(sum(net_amount), 0), coalesce(avg(net_amount), 0)
+               FROM sales
+               WHERE organization_id = %s
+               GROUP BY currency
+               ORDER BY currency""",
             (context["id"],),
-        ).fetchone()
+        ).fetchall()
         customer_count = conn.execute(
             "SELECT count(*) FROM customers WHERE organization_id = %s", (context["id"],)
         ).fetchone()[0]
