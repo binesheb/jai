@@ -27,6 +27,8 @@ The core product is designed for **local AI inference**. Customer and business d
 
 Cloud AI providers are not required for the core AI workflow.
 
+The optional Ollama runtime, local embeddings, tenant-scoped knowledge retrieval and read-only business tools are documented in [Local AI Architecture](docs/local-ai.md). The chat model is selected after hardware benchmarking; JAI does not download a large model automatically during installation.
+
 ## Product model
 
 JAI is a **multi-tenant-capable product platform**.

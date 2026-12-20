@@ -2,6 +2,7 @@ let accessToken = null;
 let currentUser = null;
 let currentOrganization = null;
 let organizations = [];
+let aiMessages = [];
 
 const $ = (selector) => document.querySelector(selector);
 const authView = $("#auth-view");
@@ -105,6 +106,7 @@ $("#login-form").addEventListener("submit", async (event) => {
 
 $("#organization-select").addEventListener("change", async (event) => {
   currentOrganization = organizations.find((org) => org.id === event.target.value);
+  aiMessages = [];
   await renderPage("dashboard");
 });
 
@@ -113,6 +115,7 @@ $("#logout-button").addEventListener("click", () => {
   currentUser = null;
   currentOrganization = null;
   organizations = [];
+  aiMessages = [];
   showAuth("login");
 });
 
@@ -130,6 +133,7 @@ const pageTitles = {
   products: ["CATALOG MANAGEMENT", "Products"],
   sales: ["REVENUE & PERFORMANCE", "Sales"],
   loyalty: ["CUSTOMER RETENTION", "Loyalty programme"],
+  ai: ["PRIVATE INTELLIGENCE", "AI Assistant"],
 };
 
 async function renderPage(page) {
@@ -144,6 +148,7 @@ async function renderPage(page) {
     if (page === "products") await renderProducts();
     if (page === "sales") await renderSales();
     if (page === "loyalty") await renderLoyalty();
+    if (page === "ai") await renderAI();
   } catch (error) {
     notify(appMessage, error.message, true);
   }
@@ -308,6 +313,130 @@ async function renderSales() {
     };
     try { await api("/api/v1/sales",{method:"POST",body:payload}); await renderSales(); notify(appMessage,"Sale recorded successfully."); }
     catch (error) { notify(appMessage,error.message,true); }
+  });
+}
+
+function renderAIHistory() {
+  const container = $("#ai-messages");
+  if (!container) return;
+  container.innerHTML = aiMessages.length ? aiMessages.map((item) => {
+    const sources = (item.sources || []).map((source) =>
+      `<span class="ai-source">${escapeHtml(source.title)} · chunk ${Number(source.chunk_index) + 1}</span>`
+    ).join("");
+    const tools = (item.tools_used || []).map((tool) => `<span class="pill">${escapeHtml(tool)}</span>`).join(" ");
+    return `<article class="ai-message ${item.role === "user" ? "user" : "assistant"}">
+      <div class="ai-role">${item.role === "user" ? "YOU" : "JAI LOCAL ASSISTANT"}</div>
+      <div class="ai-message-content">${escapeHtml(item.content).replace(/\n/g, "<br>")}</div>
+      ${sources ? `<div class="ai-sources"><strong>Knowledge sources</strong>${sources}</div>` : ""}
+      ${tools ? `<div class="ai-tools"><strong>Business tools used</strong> ${tools}</div>` : ""}
+    </article>`;
+  }).join("") : '<div class="empty">Ask a question about your business or the documents available to this organization.</div>';
+  container.scrollTop = container.scrollHeight;
+}
+
+async function renderAI() {
+  const [status, documents] = await Promise.all([
+    api("/api/v1/ai/status"),
+    api("/api/v1/knowledge/documents"),
+  ]);
+  const runtimeLabel = status.runtime_available ? "Ollama online" : "Ollama offline";
+  const chatLabel = status.chat_model
+    ? (status.chat_model_available ? status.chat_model : `${status.chat_model} · not installed`)
+    : "No chat model selected";
+  const embeddingLabel = status.embedding_model_available
+    ? status.embedding_model
+    : `${status.embedding_model} · not installed`;
+
+  $("#page-content").innerHTML = `
+    <div class="page-head"><div><h2>Private AI workspace</h2><div class="subtle">Inference, embeddings and retrieval run inside this JAI deployment.</div></div><span class="pill">LOCAL AI</span></div>
+    <div class="ai-status-grid">
+      <div class="panel"><div class="label">Runtime</div><strong>${escapeHtml(runtimeLabel)}</strong><div class="hint">Private Ollama service</div></div>
+      <div class="panel"><div class="label">Chat model</div><strong>${escapeHtml(chatLabel)}</strong><div class="hint">Selected for this server's hardware</div></div>
+      <div class="panel"><div class="label">Embedding model</div><strong>${escapeHtml(embeddingLabel)}</strong><div class="hint">768-dimensional local vectors</div></div>
+    </div>
+    ${!status.chat_ready ? `<div class="settings-note">${escapeHtml(status.message || "Select and install a local chat model to enable conversations.")} Configure JAI_CHAT_MODEL in .env and run scripts/ai/pull-models.ps1.</div>` : ""}
+    <div class="ai-layout">
+      <section class="panel ai-chat-panel">
+        <div class="panel-heading"><div><h3>Business assistant</h3><div class="subtle">Read-only business tools · tenant-scoped knowledge</div></div><button id="ai-clear" class="secondary small" type="button">Clear chat</button></div>
+        <div id="ai-messages" class="ai-messages" aria-live="polite"></div>
+        <form id="ai-chat-form" class="ai-chat-form">
+          <textarea name="question" rows="2" maxlength="4000" placeholder="Ask about sales, showroom performance, loyalty or company knowledge…" required ${status.chat_ready ? "" : "disabled"}></textarea>
+          <button class="primary" type="submit" ${status.chat_ready ? "" : "disabled"}>Ask JAI</button>
+        </form>
+      </section>
+      <aside class="ai-side">
+        <section class="panel">
+          <h3>Company knowledge</h3>
+          <p class="subtle">Add approved text such as SOPs, policies, FAQs and product information. Content is embedded locally and isolated by organization.</p>
+          <form id="knowledge-form" class="stack-form">
+            <label>Document title<input name="title" maxlength="200" placeholder="e.g. Customer exchange policy" required></label>
+            <label>Source type<select name="source_type"><option value="manual_text">Manual text</option><option value="policy">Policy</option><option value="procedure">Procedure / SOP</option><option value="faq">FAQ</option></select></label>
+            <label>Content<textarea name="content" rows="7" maxlength="200000" placeholder="Paste approved document content…" required ${status.embedding_ready ? "" : "disabled"}></textarea></label>
+            <button class="primary" type="submit" ${status.embedding_ready ? "" : "disabled"}>Index document locally</button>
+          </form>
+          ${!status.embedding_ready ? '<div class="hint">Start Ollama and install the configured embedding model to index documents.</div>' : ""}
+        </section>
+        <section class="panel">
+          <h3>Indexed documents <span class="pill">${documents.items.length}</span></h3>
+          <div class="knowledge-list">${documents.items.length ? documents.items.map((doc) => `<div class="knowledge-item"><div><strong>${escapeHtml(doc.title)}</strong><div class="hint">${escapeHtml(doc.source_type)} · ${escapeHtml(doc.status)}</div></div><button class="danger small" type="button" data-delete-doc="${escapeHtml(doc.id)}">Delete</button></div>`).join("") : '<div class="empty">No knowledge documents indexed.</div>'}</div>
+        </section>
+      </aside>
+    </div>`;
+  renderAIHistory();
+
+  $("#ai-clear").addEventListener("click", () => { aiMessages = []; renderAIHistory(); });
+  $("#ai-chat-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const question = new FormData(form).get("question").trim();
+    if (!question) return;
+    const history = aiMessages.slice(-10).map((item) => ({role:item.role, content:item.content}));
+    aiMessages.push({role:"user",content:question});
+    renderAIHistory();
+    form.elements.question.value = "";
+    const submit = form.querySelector("button[type=submit]");
+    submit.disabled = true;
+    submit.textContent = "Thinking…";
+    try {
+      const result = await api("/api/v1/ai/chat", {method:"POST",body:{question,history}});
+      aiMessages.push({role:"assistant",content:result.answer,sources:result.sources,tools_used:result.tools_used});
+      renderAIHistory();
+    } catch (error) {
+      aiMessages.push({role:"assistant",content:error.message});
+      renderAIHistory();
+    } finally {
+      submit.disabled = false;
+      submit.textContent = "Ask JAI";
+    }
+  });
+
+  $("#knowledge-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form).entries());
+    const submit = form.querySelector("button[type=submit]");
+    submit.disabled = true;
+    submit.textContent = "Indexing locally…";
+    try {
+      await api("/api/v1/knowledge/documents", {method:"POST",body:values});
+      await renderAI();
+      notify(appMessage,"Knowledge document indexed locally.");
+    } catch (error) {
+      notify(appMessage,error.message,true);
+      submit.disabled = false;
+      submit.textContent = "Index document locally";
+    }
+  });
+
+  document.querySelectorAll("[data-delete-doc]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (!window.confirm("Delete this knowledge document and its indexed chunks?")) return;
+      try {
+        await api(`/api/v1/knowledge/documents/${button.dataset.deleteDoc}`,{method:"DELETE"});
+        await renderAI();
+        notify(appMessage,"Knowledge document deleted.");
+      } catch (error) { notify(appMessage,error.message,true); }
+    });
   });
 }
 

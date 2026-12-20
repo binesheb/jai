@@ -33,6 +33,14 @@ BEGIN
     END IF;
 
     IF NOT EXISTS (
+        SELECT 1 FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND indexname = 'idx_knowledge_chunks_embedding_hnsw'
+    ) THEN
+        RAISE EXCEPTION 'knowledge embedding HNSW index is missing';
+    END IF;
+
+    IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
         WHERE conname = 'fk_sales_location_tenant'
     ) THEN
@@ -97,6 +105,27 @@ BEGIN
        OR pg_has_role('jai_ai', 'jai_admin', 'MEMBER') THEN
         RAISE EXCEPTION 'AI role inherits application or administrator privileges';
     END IF;
+END;
+$$;
+
+
+DO $$
+DECLARE
+    tenant_table TEXT;
+BEGIN
+    FOREACH tenant_table IN ARRAY ARRAY[
+        'locations', 'customers', 'products', 'sales', 'sale_items',
+        'loyalty_accounts', 'loyalty_transactions', 'loyalty_program_settings',
+        'audit_events', 'knowledge_documents', 'knowledge_chunks'
+    ] LOOP
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_class
+            WHERE relname = tenant_table AND relrowsecurity = TRUE
+        ) THEN
+            RAISE EXCEPTION 'row-level security is not enabled on %', tenant_table;
+        END IF;
+    END LOOP;
+
 END;
 $$;
 
