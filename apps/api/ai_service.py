@@ -86,9 +86,10 @@ def _model_is_available(configured: str, available: list[str]) -> bool:
         return True
     # An explicit tag is a precise deployment choice; never report a different
     # tag as available because Ollama will reject requests for the missing tag.
+    # An untagged name is Ollama's :latest alias, not an arbitrary family tag.
     if ":" in configured:
         return False
-    return any(name == configured or name.startswith(f"{configured}:") for name in available)
+    return f"{configured}:latest" in available
 
 
 def chunk_text(content: str, max_chars: int = 1200, overlap: int = 180) -> list[str]:
