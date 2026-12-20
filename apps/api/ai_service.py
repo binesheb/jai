@@ -84,8 +84,11 @@ def get_runtime_status() -> dict[str, Any]:
 def _model_is_available(configured: str, available: list[str]) -> bool:
     if configured in available:
         return True
-    short_name = configured.split(":", 1)[0]
-    return any(name == short_name or name.startswith(f"{short_name}:") for name in available)
+    # An explicit tag is a precise deployment choice; never report a different
+    # tag as available because Ollama will reject requests for the missing tag.
+    if ":" in configured:
+        return False
+    return any(name == configured or name.startswith(f"{configured}:") for name in available)
 
 
 def chunk_text(content: str, max_chars: int = 1200, overlap: int = 180) -> list[str]:
@@ -207,6 +210,9 @@ def search_knowledge(
     vector = embed_texts([query])[0]
     vector_text = "[" + ",".join(str(value) for value in vector) + "]"
     with connection_factory() as conn:
+        # RLS predicates are applied after the shared HNSW index scan. Iterative
+        # scans continue searching until enough tenant-visible rows are found.
+        conn.execute("SET LOCAL hnsw.iterative_scan = 'strict_order'")
         rows = conn.execute(
             """SELECT kd.id::text, kd.title, kc.chunk_index, kc.content,
                       (kc.embedding <=> %s::vector) AS distance
@@ -283,42 +289,60 @@ def _execute_tool(
     arguments: dict[str, Any],
 ) -> dict[str, Any]:
     if name == "get_sales_summary":
-        row = conn.execute(
-            """SELECT count(*), COALESCE(sum(net_amount), 0), COALESCE(avg(net_amount), 0),
-                      min(sale_at), max(sale_at)
-               FROM sales"""
-        ).fetchone()
+        rows = conn.execute(
+            """SELECT currency, count(*), COALESCE(sum(net_amount), 0),
+                      COALESCE(avg(net_amount), 0), min(sale_at), max(sale_at)
+               FROM sales
+               GROUP BY currency
+               ORDER BY currency"""
+        ).fetchall()
+        currency_totals = [
+            {
+                "currency": row[0],
+                "sale_count": int(row[1]),
+                "net_sales": float(row[2]),
+                "average_sale_value": float(row[3]),
+            }
+            for row in rows
+        ]
+        first_sales = [row[4] for row in rows if row[4] is not None]
+        last_sales = [row[5] for row in rows if row[5] is not None]
         result = {
-            "sale_count": int(row[0]),
-            "net_sales": float(row[1]),
-            "average_sale_value": float(row[2]),
-            "first_sale_at": row[3].isoformat() if row[3] else None,
-            "last_sale_at": row[4].isoformat() if row[4] else None,
-            "currency": "INR",
+            "sale_count": sum(item["sale_count"] for item in currency_totals),
+            "sales_by_currency": currency_totals,
+            "first_sale_at": min(first_sales).isoformat() if first_sales else None,
+            "last_sale_at": max(last_sales).isoformat() if last_sales else None,
         }
     elif name == "get_location_sales":
         code = str(arguments.get("location_code", "")).strip()
         if not code or len(code) > 32:
             raise AIServiceError("A valid location_code is required.")
-        row = conn.execute(
-            """SELECT l.code, l.name, count(s.id), COALESCE(sum(s.net_amount), 0),
-                      COALESCE(avg(s.net_amount), 0)
+        rows = conn.execute(
+            """SELECT l.code, l.name, s.currency, count(s.id),
+                      COALESCE(sum(s.net_amount), 0), COALESCE(avg(s.net_amount), 0)
                FROM locations l
                LEFT JOIN sales s ON s.location_id = l.id
                WHERE l.code = %s
-               GROUP BY l.id, l.code, l.name""",
+               GROUP BY l.id, l.code, l.name, s.currency
+               ORDER BY s.currency""",
             (code,),
-        ).fetchone()
-        if not row:
+        ).fetchall()
+        if not rows:
             result = {"error": "Location not found in the current organization."}
         else:
             result = {
-                "location_code": row[0],
-                "location_name": row[1],
-                "sale_count": int(row[2]),
-                "net_sales": float(row[3]),
-                "average_sale_value": float(row[4]),
-                "currency": "INR",
+                "location_code": rows[0][0],
+                "location_name": rows[0][1],
+                "sale_count": sum(int(row[3]) for row in rows),
+                "sales_by_currency": [
+                    {
+                        "currency": row[2],
+                        "sale_count": int(row[3]),
+                        "net_sales": float(row[4]),
+                        "average_sale_value": float(row[5]),
+                    }
+                    for row in rows if row[2] is not None
+                ],
             }
     elif name == "get_customer_loyalty":
         code = str(arguments.get("customer_code", "")).strip()
@@ -348,22 +372,27 @@ def _execute_tool(
         if limit < 1 or limit > 10:
             raise AIServiceError("Product result limit must be between 1 and 10.")
         rows = conn.execute(
-            """SELECT p.sku, p.name, COALESCE(sum(si.quantity), 0),
+            """SELECT p.sku, p.name, s.currency, COALESCE(sum(si.quantity), 0),
                       COALESCE(sum(si.line_total), 0)
                FROM sale_items si
                JOIN sales s ON s.id = si.sale_id
                JOIN products p ON p.id = si.product_id
-               GROUP BY p.id, p.sku, p.name
+               GROUP BY p.id, p.sku, p.name, s.currency
                ORDER BY sum(si.line_total) DESC
                LIMIT %s""",
             (limit,),
         ).fetchall()
         result = {
             "products": [
-                {"sku": row[0], "name": row[1], "quantity_sold": float(row[2]), "net_sales": float(row[3])}
+                {
+                    "sku": row[0],
+                    "name": row[1],
+                    "currency": row[2],
+                    "quantity_sold": float(row[3]),
+                    "net_sales": float(row[4]),
+                }
                 for row in rows
             ],
-            "currency": "INR",
         }
     else:
         raise AIServiceError("The requested AI tool is not available.")
