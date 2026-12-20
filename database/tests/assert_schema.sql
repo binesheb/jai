@@ -33,6 +33,14 @@ BEGIN
     END IF;
 
     IF NOT EXISTS (
+        SELECT 1 FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND indexname = 'idx_knowledge_chunks_embedding_hnsw'
+    ) THEN
+        RAISE EXCEPTION 'knowledge embedding HNSW index is missing';
+    END IF;
+
+    IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
         WHERE conname = 'fk_sales_location_tenant'
     ) THEN
