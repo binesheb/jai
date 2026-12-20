@@ -96,3 +96,69 @@ def test_prepare_document_generates_chunks_and_hash(monkeypatch):
 def test_prepare_document_rejects_empty_or_short_content():
     with pytest.raises(ai_service.AIServiceError, match="at least 20 characters"):
         ai_service.prepare_document("too short")
+
+
+from uuid import uuid4
+
+
+class FakeCursor:
+    def __init__(self, row=None, rows=None):
+        self.row = row
+        self.rows = rows or []
+
+    def fetchone(self):
+        return self.row
+
+    def fetchall(self):
+        return self.rows
+
+
+class FakeConnection:
+    def __init__(self):
+        self.statements = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def execute(self, sql, params=None):
+        self.statements.append((sql, params))
+        if "FROM sales" in sql and "count(*)" in sql:
+            return FakeCursor((2, 1250, 625, None, None))
+        return FakeCursor()
+
+
+def test_run_chat_executes_only_authorized_read_tool(monkeypatch):
+    monkeypatch.setattr(ai_service, "CHAT_MODEL", "qwen3:8b")
+    monkeypatch.setattr(
+        ai_service,
+        "get_runtime_status",
+        lambda: {"runtime_available": True, "chat_model_available": True},
+    )
+    monkeypatch.setattr(ai_service, "search_knowledge", lambda *_args, **_kwargs: [])
+    responses = [
+        {
+            "message": {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {"function": {"name": "get_sales_summary", "arguments": {}}}
+                ],
+            }
+        },
+        {"message": {"role": "assistant", "content": "Your net sales are INR 1,250."}},
+    ]
+    monkeypatch.setattr(ai_service, "_ollama_request", lambda *_args, **_kwargs: responses.pop(0))
+    connection = FakeConnection()
+    result = ai_service.run_chat(
+        lambda: connection,
+        uuid4(),
+        uuid4(),
+        "What are our sales?",
+    )
+    assert result["answer"] == "Your net sales are INR 1,250."
+    assert result["tools_used"] == ["get_sales_summary"]
+    assert any("ai.tool.call" in sql for sql, _ in connection.statements)
+    assert any("ai.chat" in sql for sql, _ in connection.statements)
