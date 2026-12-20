@@ -79,3 +79,20 @@ def test_ai_tools_are_a_fixed_read_only_allowlist():
         "get_top_products",
     }
     assert all(tool["type"] == "function" for tool in ai_service.AI_TOOLS)
+
+
+def test_prepare_document_generates_chunks_and_hash(monkeypatch):
+    monkeypatch.setattr(
+        ai_service,
+        "embed_texts",
+        lambda texts: [[0.01] * ai_service.VECTOR_DIMENSIONS for _ in texts],
+    )
+    prepared = ai_service.prepare_document("This is a valid knowledge document. " * 30)
+    assert len(prepared["chunks"]) > 0
+    assert len(prepared["vectors"]) == len(prepared["chunks"])
+    assert len(prepared["content_hash"]) == 64
+
+
+def test_prepare_document_rejects_empty_or_short_content():
+    with pytest.raises(ai_service.AIServiceError, match="at least 20 characters"):
+        ai_service.prepare_document("too short")
