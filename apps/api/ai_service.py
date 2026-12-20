@@ -137,15 +137,7 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     return normalized
 
 
-def ingest_document(
-    conn: Connection,
-    organization_id: UUID,
-    user_id: UUID,
-    title: str,
-    content: str,
-    source_type: str = "manual_text",
-    source_uri: str | None = None,
-) -> dict[str, Any]:
+def prepare_document(content: str) -> dict[str, Any]:
     cleaned = content.strip()
     if len(cleaned) < 20:
         raise AIServiceError("Knowledge document content must contain at least 20 characters.")
@@ -157,13 +149,26 @@ def ingest_document(
     vectors: list[list[float]] = []
     for offset in range(0, len(chunks), 32):
         vectors.extend(embed_texts(chunks[offset:offset + 32]))
+    return {"content_hash": digest, "chunks": chunks, "vectors": vectors}
 
+
+def store_document(
+    conn: Connection,
+    organization_id: UUID,
+    user_id: UUID,
+    title: str,
+    source_type: str,
+    source_uri: str | None,
+    prepared: dict[str, Any],
+) -> dict[str, Any]:
+    chunks = prepared["chunks"]
+    vectors = prepared["vectors"]
     document_id = conn.execute(
         """INSERT INTO knowledge_documents
            (organization_id, title, source_type, source_uri, content_hash)
            VALUES (%s, %s, %s, %s, %s)
            RETURNING id""",
-        (organization_id, title.strip(), source_type, source_uri, digest),
+        (organization_id, title.strip(), source_type, source_uri, prepared["content_hash"]),
     ).fetchone()[0]
 
     for index, (chunk, vector) in enumerate(zip(chunks, vectors)):
@@ -188,7 +193,6 @@ def ingest_document(
         (organization_id, user_id, str(document_id), json.dumps({"chunk_count": len(chunks)})),
     )
     return {"id": str(document_id), "title": title.strip(), "chunk_count": len(chunks)}
-
 
 def search_knowledge(conn: Connection, query: str, limit: int = 5) -> list[dict[str, Any]]:
     count = conn.execute("SELECT count(*) FROM knowledge_documents").fetchone()[0]
