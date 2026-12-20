@@ -13,7 +13,7 @@ from main import app
 )
 def test_complete_tenant_scoped_business_flow():
     bootstrap_token = os.environ["JAI_BOOTSTRAP_TOKEN"]
-    admin_email = "admin@integration.jai.local"
+    admin_email = "admin@integration.example.com"
     admin_password = "CI-Integration-Password-123!"
 
     with TestClient(app) as client:
