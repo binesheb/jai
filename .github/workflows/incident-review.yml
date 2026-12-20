@@ -9,22 +9,7 @@ on:
 permissions: {}
 
 jobs:
-  skip_non_issue_events:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Skip push event
-        run: echo "Main push; issue-only incident automation skipped."
-
-  skip_unrelated_issues:
-    if: github.event_name == 'issues' && (github.event.issue.state != 'open' || !startsWith(github.event.issue.title, 'JAI Bootstrap Incident -'))
-    runs-on: ubuntu-latest
-    steps:
-      - name: Skip unrelated issue
-        run: echo "Issue is not an open JAI Bootstrap Incident."
-
-  review:
-    if: github.event_name == 'issues' && github.event.issue.state == 'open' && startsWith(github.event.issue.title, 'JAI Bootstrap Incident -')
+  incident:
     permissions:
       issues: write
     runs-on: ubuntu-latest
@@ -32,13 +17,23 @@ jobs:
       - name: Rewrite incident log into a resolution checklist
         env:
           GH_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_STATE: ${{ github.event.issue.state }}
           GH_REPO: ${{ github.repository }}
         shell: python
         run: |
           import os
           import re
           import subprocess
+
+          event_name = os.environ["GITHUB_EVENT_NAME"]
+          issue_title = os.environ.get("ISSUE_TITLE", "")
+          issue_state = os.environ.get("ISSUE_STATE", "")
+          if event_name != "issues" or issue_state != "open" or not issue_title.startswith("JAI Bootstrap Incident -"):
+              print("No open JAI Bootstrap Incident issue; skipping.")
+              raise SystemExit(0)
 
           issue = os.environ["ISSUE_NUMBER"]
           repo = os.environ["GH_REPO"]
