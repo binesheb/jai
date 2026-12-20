@@ -90,7 +90,7 @@ services:
       retries: 10
 
   ollama:
-    image: ollama/ollama:0.40.24
+    image: ollama/ollama:0.40.25
     profiles: ["ai"]
     restart: unless-stopped
     environment:
