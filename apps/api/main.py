@@ -14,6 +14,8 @@ from fastapi.responses import JSONResponse
 from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field
 
+from ai_service import AIServiceError, get_runtime_status, ingest_document, run_chat
+
 APP_VERSION = os.getenv("JAI_VERSION", "0.1.0")
 DB_HOST = os.getenv("JAI_DB_HOST", "postgres")
 DB_PORT = int(os.getenv("JAI_DB_PORT", "5432"))
@@ -816,3 +818,113 @@ def update_loyalty_settings(
         "points_per_100_currency": str(row[2]),
         "minimum_redemption_points": row[3],
     }
+
+
+
+class KnowledgeDocumentCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=200)
+    content: str = Field(min_length=20, max_length=200000)
+    source_type: str = Field(default="manual_text", max_length=40)
+    source_uri: str | None = Field(default=None, max_length=500)
+
+
+class AIChatRequest(BaseModel):
+    question: str = Field(min_length=2, max_length=4000)
+
+
+
+@app.get("/api/v1/ai/status", tags=["AI"])
+def ai_status(user: Annotated[dict, Depends(get_current_user)]) -> dict:
+    status_data = get_runtime_status()
+    status_data["chat_ready"] = bool(
+        status_data["runtime_available"] and status_data["chat_model_available"]
+    )
+    status_data["embedding_ready"] = bool(
+        status_data["runtime_available"] and status_data["embedding_model_available"]
+    )
+    return status_data
+
+
+@app.get("/api/v1/knowledge/documents", tags=["knowledge"])
+def list_knowledge_documents(
+    context: Annotated[dict, Depends(get_tenant_context)],
+) -> dict:
+    with db_connect(context["id"]) as conn:
+        rows = conn.execute(
+            """SELECT id, title, source_type, source_uri, status, created_at
+               FROM knowledge_documents
+               ORDER BY created_at DESC"""
+        ).fetchall()
+    return {
+        "items": [
+            {
+                "id": str(row[0]),
+                "title": row[1],
+                "source_type": row[2],
+                "source_uri": row[3],
+                "status": row[4],
+                "created_at": row[5].isoformat(),
+            }
+            for row in rows
+        ]
+    }
+
+
+@app.post("/api/v1/knowledge/documents", status_code=201, tags=["knowledge"])
+def create_knowledge_document(
+    payload: KnowledgeDocumentCreate,
+    context: Annotated[dict, Depends(require_roles("owner", "admin", "manager"))],
+) -> dict:
+    try:
+        with db_connect(context["id"]) as conn:
+            return ingest_document(
+                conn,
+                context["id"],
+                context["user"]["id"],
+                payload.title,
+                payload.content,
+                payload.source_type,
+                payload.source_uri,
+            )
+    except AIServiceError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.delete("/api/v1/knowledge/documents/{document_id}", tags=["knowledge"])
+def delete_knowledge_document(
+    document_id: UUID,
+    context: Annotated[dict, Depends(require_roles("owner", "admin", "manager"))],
+) -> dict:
+    with db_connect(context["id"]) as conn:
+        deleted = conn.execute(
+            """DELETE FROM knowledge_documents
+               WHERE id = %s
+               RETURNING id""",
+            (document_id,),
+        ).fetchone()
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Knowledge document not found")
+        conn.execute(
+            """INSERT INTO audit_events
+               (organization_id, actor_user_id, action, resource_type, resource_id)
+               VALUES (%s, %s, 'knowledge.document.delete', 'knowledge_document', %s)""",
+            (context["id"], context["user"]["id"], str(document_id)),
+        )
+    return {"deleted": True, "id": str(document_id)}
+
+
+@app.post("/api/v1/ai/chat", tags=["AI"])
+def ai_chat(
+    payload: AIChatRequest,
+    context: Annotated[dict, Depends(get_tenant_context)],
+) -> dict:
+    try:
+        with db_connect(context["id"]) as conn:
+            return run_chat(
+                conn,
+                context["id"],
+                context["user"]["id"],
+                payload.question.strip(),
+            )
+    except AIServiceError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
