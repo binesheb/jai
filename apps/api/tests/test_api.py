@@ -38,6 +38,13 @@ def test_product_payload_rejects_empty_sku():
         ProductCreate.model_validate({"sku": "", "name": "Test Product"})
 
 
+def test_product_payload_rejects_whitespace_only_fields():
+    with pytest.raises(ValidationError):
+        ProductCreate.model_validate({"sku": "   ", "name": "Test Product"})
+    with pytest.raises(ValidationError):
+        ProductCreate.model_validate({"sku": "SKU-001", "name": " \t "})
+
+
 def test_product_catalog_requires_authentication():
     response = client.get("/api/v1/products")
     assert response.status_code == 401
