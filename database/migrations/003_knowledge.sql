@@ -24,11 +24,17 @@ CREATE TABLE IF NOT EXISTS knowledge_chunks (
 
 CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_document ON knowledge_chunks(document_id);
 
--- Keep document ownership and chunk ownership aligned.
-ALTER TABLE knowledge_documents
-    ADD CONSTRAINT uq_knowledge_documents_org_id UNIQUE (organization_id, id);
-
-ALTER TABLE knowledge_chunks
-    ADD CONSTRAINT fk_knowledge_chunks_document_tenant
-        FOREIGN KEY (organization_id, document_id)
-        REFERENCES knowledge_documents (organization_id, id);
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_knowledge_documents_org_id') THEN
+        ALTER TABLE knowledge_documents
+            ADD CONSTRAINT uq_knowledge_documents_org_id UNIQUE (organization_id, id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_knowledge_chunks_document_tenant') THEN
+        ALTER TABLE knowledge_chunks
+            ADD CONSTRAINT fk_knowledge_chunks_document_tenant
+                FOREIGN KEY (organization_id, document_id)
+                REFERENCES knowledge_documents (organization_id, id);
+    END IF;
+END;
+$$;
