@@ -206,7 +206,7 @@ def search_knowledge(
     limit: int = 5,
 ) -> list[dict[str, Any]]:
     with connection_factory() as conn:
-        count = conn.execute("SELECT count(*) FROM knowledge_documents").fetchone()[0]
+        count = conn.execute("SELECT count(id) FROM knowledge_documents").fetchone()[0]
     if not count:
         return []
 
@@ -293,7 +293,7 @@ def _execute_tool(
 ) -> dict[str, Any]:
     if name == "get_sales_summary":
         rows = conn.execute(
-            """SELECT currency, count(*), COALESCE(sum(net_amount), 0),
+            """SELECT currency, count(id), COALESCE(sum(net_amount), 0),
                       COALESCE(avg(net_amount), 0), min(sale_at), max(sale_at)
                FROM sales
                GROUP BY currency
