@@ -180,7 +180,7 @@ async function renderCustomers() {
         <label>Mobile number<input name="mobile" inputmode="tel"></label>
         <label>Email address<input name="email" type="email"></label>
         <label>City<input name="city"></label>
-        <label class="full"><span><input name="marketing_consent" type="checkbox" style="width:auto;margin-right:8px">Customer has consented to marketing communication</span></label>
+        <label class="full"><span><input name="marketing_consent" type="checkbox" class="checkbox-input">Customer has consented to marketing communication</span></label>
         <button class="primary" type="submit">Add customer</button>
       </form>
     </div>
@@ -281,7 +281,7 @@ async function renderLoyalty() {
         <label class="full">Programme name<input name="program_name" value="${escapeHtml(data.program_name)}" required></label>
         <label>Points per ₹100<input name="points_per_100_currency" type="number" min="0" step="0.0001" value="${escapeHtml(data.points_per_100_currency)}" required></label>
         <label>Minimum redemption points<input name="minimum_redemption_points" type="number" min="0" step="1" value="${data.minimum_redemption_points}" required></label>
-        <label class="full"><span><input name="is_active" type="checkbox" style="width:auto;margin-right:8px" ${data.is_active ? "checked" : ""}>Enable loyalty programme</span></label>
+        <label class="full"><span><input name="is_active" type="checkbox" class="checkbox-input" ${data.is_active ? "checked" : ""}>Enable loyalty programme</span></label>
         <button class="primary" type="submit">Save programme</button>
       </form>
     </div>`;
