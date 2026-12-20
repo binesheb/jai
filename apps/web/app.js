@@ -52,7 +52,8 @@ document.querySelectorAll("[data-auth-tab]").forEach((button) => {
 
 $("#setup-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const form = new FormData(event.currentTarget);
+  const formElement = event.currentTarget;
+  const form = new FormData(formElement);
   const payload = Object.fromEntries(form.entries());
   try {
     notify(authMessage, "Creating your workspace…");
@@ -61,7 +62,7 @@ $("#setup-form").addEventListener("submit", async (event) => {
     $("#login-form [name=email]").value = payload.admin_email;
     showAuth("login");
     notify(authMessage, `Workspace created. Sign in with ${payload.admin_email}.`);
-    event.currentTarget.reset();
+    formElement.reset();
   } catch (error) {
     notify(authMessage, error.message, true);
   }
@@ -254,13 +255,14 @@ async function renderSales() {
     api("/api/v1/products?limit=100"),
     api("/api/v1/locations"),
   ]);
+  const activeLocations = locations.filter((location) => location.status === "active");
   $("#page-content").innerHTML = `
     <div class="page-head"><div><h2>Sales register</h2><div class="subtle">${data.total} recorded transactions</div></div></div>
     <div class="panel inline-form"><h3>Record a sale</h3>
-      ${products.items.length && locations.length ? `<form id="sale-form" class="form-grid">
+      ${products.items.length && activeLocations.length ? `<form id="sale-form" class="form-grid">
         <label>Sale reference<input name="external_sale_id" placeholder="POS receipt / invoice ID" required></label>
         <label>Sale date and time<input name="sale_at" type="datetime-local" required></label>
-        <label>Location<select name="location_id" required>${locations.map((x) => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.name)}</option>`).join("")}</select></label>
+        <label>Location<select name="location_id" required>${activeLocations.map((x) => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.name)}</option>`).join("")}</select></label>
         <label>Customer ID (optional)<input name="customer_id" placeholder="Customer UUID"></label>
         <label>Product<select name="product_id" required>${products.items.map((x) => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.sku)} — ${escapeHtml(x.name)}</option>`).join("")}</select></label>
         <label>Quantity<input name="quantity" type="number" min="0.001" step="0.001" value="1" required></label>
