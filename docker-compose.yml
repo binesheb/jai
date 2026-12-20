@@ -41,6 +41,9 @@ services:
       - /tmp
     environment:
       JAI_VERSION: ${JAI_VERSION:-0.1.0}
+      JAI_OLLAMA_BASE_URL: ${JAI_OLLAMA_BASE_URL:-http://ollama:11434}
+      JAI_CHAT_MODEL: ${JAI_CHAT_MODEL:-}
+      JAI_EMBEDDING_MODEL: ${JAI_EMBEDDING_MODEL:-embeddinggemma}
       JAI_DB_HOST: postgres
       JAI_DB_PORT: 5432
       JAI_POSTGRES_DB: ${JAI_POSTGRES_DB:-jai}
@@ -86,6 +89,28 @@ services:
       timeout: 5s
       retries: 10
 
+  ollama:
+    image: ollama/ollama:0.40.24
+    profiles: ["ai"]
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: 5m
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_MAX_LOADED_MODELS: 1
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - backend
+    expose:
+      - "11434"
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
   postgres:
     image: pgvector/pgvector:0.8.6-pg16
     restart: unless-stopped
@@ -129,3 +154,4 @@ networks:
 volumes:
   postgres_data:
   redis_data:
+  ollama_data:
