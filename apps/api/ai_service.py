@@ -270,7 +270,7 @@ AI_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "get_top_products",
-            "description": "Retrieve the best-selling products by net sales value for the current organization.",
+            "description": "Retrieve the best-selling products by net sales value, ranked separately within each recorded currency for the current organization.",
             "parameters": {
                 "type": "object",
                 "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 10}},
@@ -372,14 +372,26 @@ def _execute_tool(
         if limit < 1 or limit > 10:
             raise AIServiceError("Product result limit must be between 1 and 10.")
         rows = conn.execute(
-            """SELECT p.sku, p.name, s.currency, COALESCE(sum(si.quantity), 0),
-                      COALESCE(sum(si.line_total), 0)
-               FROM sale_items si
-               JOIN sales s ON s.id = si.sale_id
-               JOIN products p ON p.id = si.product_id
-               GROUP BY p.id, p.sku, p.name, s.currency
-               ORDER BY sum(si.line_total) DESC
-               LIMIT %s""",
+            """WITH product_totals AS (
+                   SELECT p.sku, p.name, s.currency,
+                          COALESCE(sum(si.quantity), 0) AS quantity_sold,
+                          COALESCE(sum(si.line_total), 0) AS net_sales
+                   FROM sale_items si
+                   JOIN sales s ON s.id = si.sale_id
+                   JOIN products p ON p.id = si.product_id
+                   GROUP BY p.id, p.sku, p.name, s.currency
+               ),
+               ranked_products AS (
+                   SELECT sku, name, currency, quantity_sold, net_sales,
+                          row_number() OVER (
+                              PARTITION BY currency ORDER BY net_sales DESC, sku
+                          ) AS currency_rank
+                   FROM product_totals
+               )
+               SELECT sku, name, currency, quantity_sold, net_sales
+               FROM ranked_products
+               WHERE currency_rank <= %s
+               ORDER BY currency, currency_rank""",
             (limit,),
         ).fetchall()
         result = {
