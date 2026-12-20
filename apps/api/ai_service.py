@@ -15,6 +15,8 @@ CHAT_MODEL = os.getenv("JAI_CHAT_MODEL", "").strip()
 EMBEDDING_MODEL = os.getenv("JAI_EMBEDDING_MODEL", "embeddinggemma").strip()
 VECTOR_DIMENSIONS = 768
 OLLAMA_TIMEOUT = httpx.Timeout(300.0, connect=5.0)
+MAX_TOOL_CALLS = 4
+MAX_AI_ANSWER_CHARS = 20_000
 
 
 class AIServiceError(RuntimeError):
@@ -470,6 +472,7 @@ def run_chat(
     messages.extend(reversed(selected_history))
     messages.append({"role": "user", "content": question})
     tools_used: list[str] = []
+    tool_call_count = 0
 
     for _ in range(4):
         response = _ollama_request(
@@ -484,11 +487,23 @@ def run_chat(
             },
         )
         message = response.get("message", {})
-        tool_calls = message.get("tool_calls") or []
+        if not isinstance(message, dict):
+            raise AIServiceError("The local model returned an invalid message.")
+        raw_tool_calls = message.get("tool_calls")
+        if raw_tool_calls is None:
+            tool_calls = []
+        elif isinstance(raw_tool_calls, list):
+            tool_calls = raw_tool_calls
+        else:
+            raise AIServiceError("The local model returned an invalid tool-call list.")
+        if tool_call_count + len(tool_calls) > MAX_TOOL_CALLS:
+            raise AIServiceError("The local model exceeded the permitted tool-call limit.")
         if not tool_calls:
             answer = str(message.get("content", "")).strip()
             if not answer:
                 raise AIServiceError("The local model returned an empty response.")
+            if len(answer) > MAX_AI_ANSWER_CHARS:
+                raise AIServiceError("The local model response exceeded the permitted length.")
             with connection_factory() as conn:
                 conn.execute(
                     """INSERT INTO audit_events
@@ -522,6 +537,8 @@ def run_chat(
             }
         )
         for call in tool_calls:
+            if not isinstance(call, dict):
+                raise AIServiceError("The local model returned an invalid tool call.")
             function = call.get("function") or {}
             if not isinstance(function, dict):
                 raise AIServiceError("The local model returned an invalid tool call.")
@@ -536,6 +553,7 @@ def run_chat(
                 raise AIServiceError("The local model returned invalid tool arguments.")
             with connection_factory() as conn:
                 result = _execute_tool(conn, organization_id, user_id, name, arguments)
+            tool_call_count += 1
             tools_used.append(name)
             messages.append(
                 {
