@@ -371,9 +371,9 @@ def list_sales(
                       gross_amount, discount_amount, net_amount, currency
                FROM sales
                WHERE organization_id = %s
-                 AND (%s IS NULL OR sale_at >= %s)
-                 AND (%s IS NULL OR sale_at <= %s)
-                 AND (%s IS NULL OR location_id = %s)
+                 AND (%s::timestamptz IS NULL OR sale_at >= %s)
+                 AND (%s::timestamptz IS NULL OR sale_at <= %s)
+                 AND (%s::uuid IS NULL OR location_id = %s)
                ORDER BY sale_at DESC
                LIMIT %s OFFSET %s""",
             (*filters, limit, offset),
