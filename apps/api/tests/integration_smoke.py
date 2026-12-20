@@ -223,8 +223,8 @@ def test_complete_tenant_scoped_business_flow():
         # The AI connection can read tenant-scoped business facts, but its
         # database role has no access to other tenants or identity tables.
         with ai_db_connect(org_one) as ai_conn:
-            assert ai_conn.execute("SELECT count(*) FROM sales").fetchone()[0] == 2
-            assert ai_conn.execute("SELECT count(*) FROM customers").fetchone()[0] == 1
+            assert ai_conn.execute("SELECT count(id) FROM sales").fetchone()[0] == 2
+            assert ai_conn.execute("SELECT count(id) FROM customers").fetchone()[0] == 1
             ai_conn.execute(
                 """INSERT INTO audit_events (organization_id, action, resource_type, outcome)
                    VALUES (%s, 'test.ai.readonly', 'integration', 'success')""",
