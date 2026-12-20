@@ -45,6 +45,20 @@ def test_complete_tenant_scoped_business_flow():
             return {**auth, "X-Organization-ID": organization_id}
 
         org_one_headers = tenant_headers(org_one)
+
+        ai_status = client.get("/api/v1/ai/status", headers=org_one_headers)
+        assert ai_status.status_code == 200
+        assert ai_status.json()["runtime_available"] is False
+        knowledge_list = client.get("/api/v1/knowledge/documents", headers=org_one_headers)
+        assert knowledge_list.status_code == 200
+        assert knowledge_list.json()["items"] == []
+        chat_not_configured = client.post(
+            "/api/v1/ai/chat",
+            headers=org_one_headers,
+            json={"question": "Summarize our sales performance", "history": []},
+        )
+        assert chat_not_configured.status_code == 503
+
         org_one_locations = client.get("/api/v1/locations", headers=org_one_headers)
         assert org_one_locations.status_code == 200
         location_one = org_one_locations.json()[0]["id"]
