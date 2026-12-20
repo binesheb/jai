@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from typing import Any
+from typing import Any, Callable
 from uuid import UUID
 
 import httpx
@@ -194,21 +194,28 @@ def store_document(
     )
     return {"id": str(document_id), "title": title.strip(), "chunk_count": len(chunks)}
 
-def search_knowledge(conn: Connection, query: str, limit: int = 5) -> list[dict[str, Any]]:
-    count = conn.execute("SELECT count(*) FROM knowledge_documents").fetchone()[0]
+def search_knowledge(
+    connection_factory: Callable[[], Connection],
+    query: str,
+    limit: int = 5,
+) -> list[dict[str, Any]]:
+    with connection_factory() as conn:
+        count = conn.execute("SELECT count(*) FROM knowledge_documents").fetchone()[0]
     if not count:
         return []
+
     vector = embed_texts([query])[0]
     vector_text = "[" + ",".join(str(value) for value in vector) + "]"
-    rows = conn.execute(
-        """SELECT kd.id::text, kd.title, kc.chunk_index, kc.content,
-                  (kc.embedding <=> %s::vector) AS distance
-           FROM knowledge_chunks kc
-           JOIN knowledge_documents kd ON kd.id = kc.document_id
-           ORDER BY kc.embedding <=> %s::vector
-           LIMIT %s""",
-        (vector_text, vector_text, limit),
-    ).fetchall()
+    with connection_factory() as conn:
+        rows = conn.execute(
+            """SELECT kd.id::text, kd.title, kc.chunk_index, kc.content,
+                      (kc.embedding <=> %s::vector) AS distance
+               FROM knowledge_chunks kc
+               JOIN knowledge_documents kd ON kd.id = kc.document_id
+               ORDER BY kc.embedding <=> %s::vector
+               LIMIT %s""",
+            (vector_text, vector_text, limit),
+        ).fetchall()
     return [
         {
             "document_id": row[0],
@@ -219,7 +226,6 @@ def search_knowledge(conn: Connection, query: str, limit: int = 5) -> list[dict[
         }
         for row in rows
     ]
-
 
 AI_TOOLS: list[dict[str, Any]] = [
     {
@@ -372,7 +378,7 @@ def _execute_tool(
 
 
 def run_chat(
-    conn: Connection,
+    connection_factory: Callable[[], Connection],
     organization_id: UUID,
     user_id: UUID,
     question: str,
@@ -389,7 +395,7 @@ def run_chat(
             f"Configured chat model '{CHAT_MODEL}' is not installed. Run scripts/ai/pull-models.ps1."
         )
 
-    sources = search_knowledge(conn, question)
+    sources = search_knowledge(connection_factory, question)
     source_context = "\n\n".join(
         f"[Source: {item['title']} | document {item['document_id']} | chunk {item['chunk_index']}]\n{item['content']}"
         for item in sources
@@ -431,16 +437,17 @@ def run_chat(
             answer = str(message.get("content", "")).strip()
             if not answer:
                 raise AIServiceError("The local model returned an empty response.")
-            conn.execute(
-                """INSERT INTO audit_events
-                   (organization_id, actor_user_id, action, resource_type, outcome, metadata)
-                   VALUES (%s, %s, 'ai.chat', 'ai_conversation', 'success', %s::jsonb)""",
-                (
-                    organization_id,
-                    user_id,
-                    json.dumps({"model": CHAT_MODEL, "tools_used": tools_used, "source_count": len(sources)}),
-                ),
-            )
+            with connection_factory() as conn:
+                conn.execute(
+                    """INSERT INTO audit_events
+                       (organization_id, actor_user_id, action, resource_type, outcome, metadata)
+                       VALUES (%s, %s, 'ai.chat', 'ai_conversation', 'success', %s::jsonb)""",
+                    (
+                        organization_id,
+                        user_id,
+                        json.dumps({"model": CHAT_MODEL, "tools_used": tools_used, "source_count": len(sources)}),
+                    ),
+                )
             return {
                 "answer": answer,
                 "model": CHAT_MODEL,
@@ -475,7 +482,8 @@ def run_chat(
                     raise AIServiceError("The local model returned malformed tool arguments.") from exc
             if not isinstance(arguments, dict):
                 raise AIServiceError("The local model returned invalid tool arguments.")
-            result = _execute_tool(conn, organization_id, user_id, name, arguments)
+            with connection_factory() as conn:
+                result = _execute_tool(conn, organization_id, user_id, name, arguments)
             tools_used.append(name)
             messages.append(
                 {
