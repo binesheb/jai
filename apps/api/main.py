@@ -484,8 +484,8 @@ def create_organization(
 
 
 class ProductCreate(BaseModel):
-    sku: str = Field(min_length=1, max_length=80)
-    name: str = Field(min_length=1, max_length=200)
+    sku: str = Field(min_length=1, max_length=80, pattern=r".*\S.*")
+    name: str = Field(min_length=1, max_length=200, pattern=r".*\S.*")
     category: str | None = Field(default=None, max_length=100)
 
 
