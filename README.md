@@ -94,7 +94,7 @@ The current repository contains a Windows-first bootstrap because the first refe
 - private cloud
 - dedicated AI Business Box hardware
 
-Docker is the primary application packaging boundary.
+Docker is the primary application packaging boundary. The initial browser workspace is served on `http://localhost:8080` by default, with the API proxied through Nginx. PostgreSQL and Redis remain private Docker services. The migration runner uses a database administrator role; the API uses a separate restricted application role.
 
 ### Windows bootstrap
 
@@ -104,7 +104,12 @@ PowerShell as Administrator:
 irm https://raw.githubusercontent.com/binesheb/jai/main/install.ps1 | iex
 ```
 
-The installer is designed to be resumable and records installation state locally.
+The installer is designed to be resumable and records installation state locally. It creates separate database administrator/application credentials and a one-time bootstrap token in the local `.env` file. Open the web workspace and select **First-time setup**; retrieve the bootstrap token locally with:
+
+```powershell
+(Get-Content .env | Where-Object { $_ -match '^JAI_BOOTSTRAP_TOKEN=' }) -replace '^JAI_BOOTSTRAP_TOKEN=', ''
+```
+
 
 ## Development roadmap
 
