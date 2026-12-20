@@ -41,7 +41,7 @@ BEGIN
 
     IF NOT EXISTS (
         SELECT 1 FROM pg_roles
-        WHERE rolname = 'jai_app' AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
+        WHERE rolname = 'jai_app' AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolbypassrls AND NOT rolinherit
     ) THEN
         RAISE EXCEPTION 'restricted jai_app database role is missing or over-privileged';
     END IF;
@@ -54,6 +54,10 @@ BEGIN
     IF has_table_privilege('jai_app', 'public.jai_schema_migrations', 'SELECT')
        OR has_table_privilege('jai_app', 'public.jai_schema_migrations', 'INSERT') THEN
         RAISE EXCEPTION 'application role can access migration tracking table';
+    END IF;
+
+    IF has_schema_privilege('jai_app', 'public', 'CREATE') THEN
+        RAISE EXCEPTION 'application role can create database objects';
     END IF;
 END;
 $$;
