@@ -71,8 +71,10 @@ function Ensure-Compose-Env {
     JAI_VERSION = "0.1.0"
     JAI_API_PORT = "8000"
     JAI_POSTGRES_DB = "jai"
-    JAI_POSTGRES_USER = "jai"
+    JAI_POSTGRES_USER = "jai_admin"
     JAI_POSTGRES_PASSWORD = (New-JAISecret)
+    JAI_APP_DB_USER = "jai_app"
+    JAI_APP_DB_PASSWORD = (New-JAISecret)
     JAI_JWT_SECRET = (New-JAISecret)
     JAI_BOOTSTRAP_TOKEN = (New-JAISecret)
     JAI_ACCESS_TOKEN_MINUTES = "30"
@@ -82,7 +84,7 @@ function Ensure-Compose-Env {
   foreach ($key in $required.Keys) {
     $current = [string]$values[$key]
     $placeholder = [string]::IsNullOrWhiteSpace($current) -or $current -match '^(?i)(change.?me|replace.?with|your.?secret)$'
-    if ($key -in @("JAI_POSTGRES_PASSWORD", "JAI_JWT_SECRET", "JAI_BOOTSTRAP_TOKEN")) {
+    if ($key -in @("JAI_POSTGRES_PASSWORD", "JAI_APP_DB_PASSWORD", "JAI_JWT_SECRET", "JAI_BOOTSTRAP_TOKEN")) {
       $placeholder = $placeholder -or $current.Length -lt 32
     }
     if (-not $values.ContainsKey($key) -or $placeholder) {
