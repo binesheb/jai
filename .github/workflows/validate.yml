@@ -31,6 +31,12 @@ jobs:
       - name: Validate Docker Compose
         run: cp .env.example .env && docker compose config
 
+      - name: Validate browser JavaScript
+        run: node --check apps/web/app.js
+
+      - name: Validate Nginx configuration
+        run: docker compose run --rm --no-deps web nginx -t
+
       - name: Boot PostgreSQL and apply migrations
         run: |
           docker compose run --rm migrate
@@ -46,6 +52,10 @@ jobs:
         shell: bash
         run: |
           test -f README.md
+          test -f apps/web/index.html
+          test -f apps/web/app.js
+          test -f apps/web/nginx.conf
+          test -f apps/api/migrate.py
           test -f docker-compose.yml
           test -f docs/architecture.md
           test -f docs/security.md
