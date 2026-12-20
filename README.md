@@ -94,7 +94,7 @@ The current repository contains a Windows-first bootstrap because the first refe
 - private cloud
 - dedicated AI Business Box hardware
 
-Docker is the primary application packaging boundary. The initial browser workspace is served on `http://localhost:8080` by default, with the API proxied through Nginx. PostgreSQL and Redis remain private Docker services. The migration runner uses a database administrator role; the API uses a separate restricted application role.
+Docker is the primary application packaging boundary. The initial browser workspace is served on `http://localhost:8080` by default. Nginx is the only host-published service; the API, PostgreSQL and Redis remain private on the Docker network. The migration runner uses a database administrator role; the API uses a separate restricted application role.
 
 ### Windows bootstrap
 
