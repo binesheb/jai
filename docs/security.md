@@ -14,6 +14,14 @@
 - RBAC follows least privilege.
 
 ## Database
+## Database privilege separation
+
+- `jai_admin` (or the configured migration administrator) is used only by the migration runner.
+- `jai_app` (or the configured application role) is used by the API and has DML access only.
+- The API does not receive the database administrator password.
+- Migration history is stored in `jai_schema_migrations`; the application role cannot read or modify it.
+- The migration runner serializes concurrent runs with a PostgreSQL advisory lock and verifies checksums before skipping previously applied migrations.
+
 
 Separate credentials are required for migration/admin, application, analytics/read-only and AI read-only operations.
 
