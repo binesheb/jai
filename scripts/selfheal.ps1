@@ -366,8 +366,10 @@ if(Docker-Ready -and (Test-Path (Join-Path $Repo "docker-compose.yml"))){
     if(-not (Invoke-Step "Rebuilding JAI API image from the refreshed source" { docker compose build --pull api })){
       throw "JAI API image rebuild failed; refusing to report success with potentially stale code."
     }
+    if(-not (Invoke-Step "Recreating JAI services" { docker compose up -d --remove-orphans })){
+      throw "JAI service recreation failed; refusing to report success."
+    }
     $fixed=$true
-    if(Invoke-Step "Recreating JAI services" { docker compose up -d --remove-orphans }){ $fixed=$true }
   } finally { Pop-Location }
 }
 
