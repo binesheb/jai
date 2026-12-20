@@ -34,7 +34,7 @@ For high-security or enterprise customers.
 
 ## Row-level security
 
-PostgreSQL Row Level Security should be evaluated for sensitive shared-database tables. RLS is an additional control and does not replace application authorization.
+PostgreSQL Row Level Security is enabled for tenant-owned business tables, including locations, customers, products, sales, sale items, loyalty records, audit events and knowledge records. Each tenant-scoped API transaction sets the organization context with transaction-local scope. Missing context exposes no tenant rows. RLS is an additional control and does not replace application authorization.
 
 ## AI isolation
 
