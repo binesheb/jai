@@ -81,7 +81,7 @@ services:
     networks:
       - backend
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health/ready"]
+      test: ["CMD", "curl", "-fsS", "--connect-timeout", "2", "--max-time", "4", "http://127.0.0.1:8080/health/ready"]
       interval: 10s
       timeout: 5s
       retries: 10
