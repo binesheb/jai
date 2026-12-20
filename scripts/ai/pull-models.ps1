@@ -52,22 +52,24 @@ if (-not [string]::IsNullOrWhiteSpace($ChatModel)) {
   Assert-ModelName $ChatModel "Chat model"
 }
 
-$composeArgs = @("-f", "docker-compose.yml")
+$composeRuntimeArgs = @("-f", "docker-compose.yml")
+$composeDownloadArgs = @("-f", "docker-compose.yml", "-f", "docker-compose.ai-download.yml")
 if ($Gpu) {
   $gpuFile = Join-Path $RepoDir "docker-compose.ai-gpu.yml"
   if (-not (Test-Path -LiteralPath $gpuFile)) { throw "GPU Compose overlay is missing." }
-  $composeArgs += @("-f", "docker-compose.ai-gpu.yml")
+  $composeRuntimeArgs += @("-f", "docker-compose.ai-gpu.yml")
+  $composeDownloadArgs += @("-f", "docker-compose.ai-gpu.yml")
 }
 
 Push-Location $RepoDir
 try {
   Write-Host "Starting the private Ollama runtime..." -ForegroundColor Cyan
-  & docker compose @composeArgs --profile ai up -d ollama
+  & docker compose @composeDownloadArgs --profile ai up -d ollama
   if ($LASTEXITCODE -ne 0) { throw "Could not start the Ollama runtime." }
 
   $ready = $false
   for ($attempt = 1; $attempt -le 60; $attempt++) {
-    & docker compose @composeArgs --profile ai exec -T ollama ollama list *> $null
+    & docker compose @composeDownloadArgs --profile ai exec -T ollama ollama list *> $null
     if ($LASTEXITCODE -eq 0) { $ready = $true; break }
     Start-Sleep -Seconds 2
   }
@@ -77,20 +79,24 @@ try {
   Set-EnvValue "JAI_EMBEDDING_MODEL" $EmbeddingModel
 
   Write-Host "Pulling embedding model: $EmbeddingModel" -ForegroundColor Cyan
-  & docker compose @composeArgs --profile ai exec -T ollama ollama pull $EmbeddingModel
+  & docker compose @composeDownloadArgs --profile ai exec -T ollama ollama pull $EmbeddingModel
   if ($LASTEXITCODE -ne 0) { throw "Embedding model download failed." }
 
   if (-not [string]::IsNullOrWhiteSpace($ChatModel)) {
     Set-EnvValue "JAI_CHAT_MODEL" $ChatModel
     Write-Host "Pulling chat model: $ChatModel" -ForegroundColor Cyan
-    & docker compose @composeArgs --profile ai exec -T ollama ollama pull $ChatModel
+    & docker compose @composeDownloadArgs --profile ai exec -T ollama ollama pull $ChatModel
     if ($LASTEXITCODE -ne 0) { throw "Chat model download failed." }
   } else {
     Write-Host "No chat model selected. Local embeddings are ready; set JAI_CHAT_MODEL after selecting a model for this hardware." -ForegroundColor Yellow
   }
 
+  Write-Host "Removing temporary Internet access from the Ollama container..." -ForegroundColor Cyan
+  & docker compose @composeRuntimeArgs --profile ai up -d --force-recreate ollama
+  if ($LASTEXITCODE -ne 0) { throw "Could not return Ollama to the private network." }
+
   Write-Host "Restarting JAI API and web gateway with the selected model configuration..." -ForegroundColor Cyan
-  & docker compose @composeArgs --profile ai up -d api web ollama
+  & docker compose @composeRuntimeArgs --profile ai up -d api web ollama
   if ($LASTEXITCODE -ne 0) { throw "Could not restart JAI services after model setup." }
 
   Write-Host "Local AI runtime setup completed." -ForegroundColor Green
