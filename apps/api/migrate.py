@@ -167,20 +167,17 @@ def main() -> None:
             conn.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(db_identifier, ai_role))
             conn.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(ai_role))
             conn.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {}").format(ai_role))
-            conn.execute(sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA public TO {}").format(ai_role))
+            conn.execute(
+                sql.SQL(
+                    "GRANT SELECT ON TABLE public.locations, public.customers, public.products, "
+                    "public.sales, public.sale_items, public.loyalty_accounts, "
+                    "public.knowledge_documents, public.knowledge_chunks TO {}"
+                ).format(ai_role)
+            )
             conn.execute(
                 sql.SQL("GRANT INSERT ON TABLE public.audit_events TO {}").format(ai_role)
             )
-            conn.execute(
-                sql.SQL("REVOKE ALL ON TABLE public.jai_schema_migrations FROM {}").format(ai_role)
-            )
             conn.execute(sql.SQL("REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {}").format(ai_role))
-            conn.execute(
-                sql.SQL(
-                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
-                    "GRANT SELECT ON TABLES TO {}"
-                ).format(admin_role, ai_role)
-            )
             print(f"[OK] Application role {APP_USER} has least-privilege DML access.")
             print(f"[OK] AI role {AI_USER} has tenant-scoped read access and audit-only inserts.")
         finally:
