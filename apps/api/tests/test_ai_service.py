@@ -206,3 +206,35 @@ def test_sales_summary_returns_separate_currency_totals():
         ("EUR", 50.0), ("INR", 1250.0)
     ]
     assert "net_sales" not in result
+
+
+
+def test_location_sales_returns_separate_currency_totals():
+    class LocationConnection(FakeConnection):
+        def execute(self, sql, params=None):
+            self.statements.append((sql, params))
+            if "FROM locations l" in sql:
+                return FakeCursor(rows=[
+                    ("MAIN", "Main", "EUR", 1, 50, 50),
+                    ("MAIN", "Main", "INR", 2, 1250, 625),
+                ])
+            return FakeCursor()
+    result = ai_service._execute_tool(LocationConnection(), uuid4(), uuid4(), "get_location_sales", {"location_code": "MAIN"})
+    assert result["sale_count"] == 3
+    assert [item["currency"] for item in result["sales_by_currency"]] == ["EUR", "INR"]
+
+
+def test_top_products_preserves_currency_per_product():
+    class ProductConnection(FakeConnection):
+        def execute(self, sql, params=None):
+            self.statements.append((sql, params))
+            if "FROM sale_items si" in sql:
+                return FakeCursor(rows=[
+                    ("SKU-1", "Product 1", "EUR", 1, 50),
+                    ("SKU-1", "Product 1", "INR", 2, 1250),
+                ])
+            return FakeCursor()
+    result = ai_service._execute_tool(ProductConnection(), uuid4(), uuid4(), "get_top_products", {"limit": 5})
+    assert [(item["currency"], item["net_sales"]) for item in result["products"]] == [
+        ("EUR", 50.0), ("INR", 1250.0)
+    ]
