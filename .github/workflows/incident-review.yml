@@ -8,18 +8,19 @@ permissions:
   issues: write
 
 jobs:
-  skip_unrelated_events:
-    if: github.event_name != 'issues' || !startsWith(github.event.issue.title, 'JAI Bootstrap Incident -') || github.event.issue.state != 'open'
+  incident:
     runs-on: ubuntu-latest
     steps:
-      - name: Skip unrelated events
-        run: echo "No open JAI Bootstrap Incident issue; no incident review is required."
+      - name: Skip non-issue events
+        if: github.event_name != 'issues'
+        run: echo "Non-issue event; incident review skipped."
 
-  review:
-    if: github.event_name == 'issues' && github.event.issue.state == 'open' && startsWith(github.event.issue.title, 'JAI Bootstrap Incident -')
-    runs-on: ubuntu-latest
-    steps:
+      - name: Skip unrelated issues
+        if: github.event_name == 'issues' && (github.event.issue.state != 'open' || !startsWith(github.event.issue.title, 'JAI Bootstrap Incident -'))
+        run: echo "Issue is not an open JAI Bootstrap Incident; incident review skipped."
+
       - name: Rewrite incident log into a resolution checklist
+        if: github.event_name == 'issues' && github.event.issue.state == 'open' && startsWith(github.event.issue.title, 'JAI Bootstrap Incident -')
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
