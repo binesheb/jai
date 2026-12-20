@@ -349,7 +349,7 @@ try {
 } catch {}
 
 if(Docker-Ready -and (Test-Path (Join-Path $Repo "docker-compose.yml"))){
-  Ensure-Compose-Env | Out-Null
+  if(-not (Ensure-Compose-Env)){ throw "JAI self-heal could not secure the local environment secrets file." }
   Push-Location $Repo
   try {
     Invoke-Step "Checking Docker engine" { docker info } | Out-Null
