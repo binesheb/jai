@@ -446,12 +446,18 @@ def analytics_overview(context: Annotated[dict, Depends(get_tenant_context)]) ->
             (context["id"],),
         ).fetchone()[0]
     return {
-        "sales_count": row[0],
-        "net_sales": str(row[1]),
-        "average_sale": str(row[2]),
+        "sales_count": sum(int(row[1]) for row in sales_rows),
+        "sales_by_currency": [
+            {
+                "currency": row[0].strip(),
+                "sales_count": int(row[1]),
+                "net_sales": str(row[2]),
+                "average_sale": str(row[3]),
+            }
+            for row in sales_rows
+        ],
         "customer_count": customer_count,
         "active_location_count": location_count,
-        "currency": "INR",
         "note": "Sales values are lifetime totals; date filters and reconciliation are planned.",
     }
 
