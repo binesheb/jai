@@ -39,6 +39,7 @@ jobs:
             sleep 2
           done
           docker compose exec -T postgres psql -U jai -d jai -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';"
+          docker compose exec -T postgres psql -U jai -d jai -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/../tests/assert_schema.sql
           docker compose down -v
 
       - name: Check required product files
