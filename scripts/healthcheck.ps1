@@ -26,14 +26,37 @@ if(Test-Path (Join-Path $Repo "docker-compose.yml")){
     Check "Compose config" { docker compose config }
     Check "Services" { docker compose ps }
     $apiPort = 8000
+    $webPort = 8080
     $envFile = Join-Path $Repo ".env"
     if(Test-Path -LiteralPath $envFile){
-      $portLine = Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^JAI_API_PORT=' } | Select-Object -First 1
-      if($portLine){ $parsedPort = 0; if([int]::TryParse(($portLine -split '=',2)[1], [ref]$parsedPort) -and $parsedPort -gt 0 -and $parsedPort -le 65535){ $apiPort = $parsedPort } }
+      $settings = Get-Content -LiteralPath $envFile
+      foreach($setting in $settings){
+        if($setting -match '^JAI_API_PORT=(\d+)
+  }
+  finally { Pop-Location }
+}
+if($failed){ Log "JAI health check FAILED." "ERROR"; Write-Host "JAI health check FAILED. Log: $Log" -ForegroundColor Red; exit 1 }
+Log "JAI health check PASSED."
+Write-Host "JAI health check PASSED. Log: $Log" -ForegroundColor Green
+){ $apiPort = [int]$Matches[1] }
+        if($setting -match '^JAI_WEB_PORT=(\d+)
+  }
+  finally { Pop-Location }
+}
+if($failed){ Log "JAI health check FAILED." "ERROR"; Write-Host "JAI health check FAILED. Log: $Log" -ForegroundColor Red; exit 1 }
+Log "JAI health check PASSED."
+Write-Host "JAI health check PASSED. Log: $Log" -ForegroundColor Green
+){ $webPort = [int]$Matches[1] }
+      }
     }
     Check "JAI API readiness" {
       $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$apiPort/health/ready" -TimeoutSec 10
       if($response.StatusCode -ne 200){ throw "API readiness returned HTTP $($response.StatusCode)" }
+      "HTTP $($response.StatusCode)"
+    }
+    Check "JAI Web workspace" {
+      $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$webPort/" -TimeoutSec 10
+      if($response.StatusCode -ne 200){ throw "Web workspace returned HTTP $($response.StatusCode)" }
       "HTTP $($response.StatusCode)"
     }
   }
