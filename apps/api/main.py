@@ -828,8 +828,14 @@ class KnowledgeDocumentCreate(BaseModel):
     source_uri: str | None = Field(default=None, max_length=500)
 
 
+class AIChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
 class AIChatRequest(BaseModel):
     question: str = Field(min_length=2, max_length=4000)
+    history: list[AIChatTurn] = Field(default_factory=list, max_length=10)
 
 
 
@@ -925,6 +931,7 @@ def ai_chat(
                 context["id"],
                 context["user"]["id"],
                 payload.question.strip(),
+                [{"role": turn.role, "content": turn.content} for turn in payload.history],
             )
     except AIServiceError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
