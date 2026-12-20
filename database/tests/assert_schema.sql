@@ -38,5 +38,22 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'tenant-safe sales/location foreign key is missing';
     END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_roles
+        WHERE rolname = 'jai_app' AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole
+    ) THEN
+        RAISE EXCEPTION 'restricted jai_app database role is missing or over-privileged';
+    END IF;
+
+    IF NOT has_table_privilege('jai_app', 'public.customers', 'SELECT')
+       OR NOT has_table_privilege('jai_app', 'public.customers', 'INSERT') THEN
+        RAISE EXCEPTION 'application role lacks required customer DML privileges';
+    END IF;
+
+    IF has_table_privilege('jai_app', 'public.jai_schema_migrations', 'SELECT')
+       OR has_table_privilege('jai_app', 'public.jai_schema_migrations', 'INSERT') THEN
+        RAISE EXCEPTION 'application role can access migration tracking table';
+    END IF;
 END;
 $$;
