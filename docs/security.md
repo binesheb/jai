@@ -70,7 +70,7 @@ Current images are version-tagged, but not all are pinned by immutable digest. B
 Implemented POC evidence includes API contract tests, two-tenant RLS assertions, staff RBAC checks, AI tool-call limits and a prompt-injection boundary regression test.
 
 Remaining before real customer data:
-- Container image vulnerability scanning (Python dependencies are audited in PR CI with `pip-audit`; Dependabot checks Python, Docker and GitHub Actions weekly).
+- Container image vulnerability scanning (Python dependencies are audited in PR CI with `pip-audit`, Bandit performs Python static security analysis, and Dependabot checks Python, Docker and GitHub Actions weekly).
 - A complete authentication/authorization matrix and privileged-account MFA.
 - Production backup/restore drill.
 - Broader AI prompt-injection and tool-authorization testing on the selected local model.
