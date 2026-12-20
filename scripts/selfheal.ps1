@@ -70,6 +70,7 @@ function Ensure-Compose-Env {
   $required = [ordered]@{
     JAI_VERSION = "0.1.0"
     JAI_API_PORT = "8000"
+    JAI_WEB_PORT = "8080"
     JAI_POSTGRES_DB = "jai"
     JAI_POSTGRES_USER = "jai_admin"
     JAI_POSTGRES_PASSWORD = (New-JAISecret)
