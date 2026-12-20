@@ -255,6 +255,7 @@ def list_organizations(user: Annotated[dict, Depends(get_current_user)]) -> list
         if user["is_superadmin"]:
             rows = conn.execute(
                 """SELECT id, name, slug, status FROM organizations
+                   WHERE status = 'active'
                    ORDER BY name"""
             ).fetchall()
         else:
