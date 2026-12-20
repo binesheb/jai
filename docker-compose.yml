@@ -4,6 +4,13 @@ services:
       context: ./apps/api
     command: ["python", "migrate.py"]
     restart: "no"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
     environment:
       JAI_DB_HOST: postgres
       JAI_DB_PORT: 5432
@@ -25,6 +32,13 @@ services:
     build:
       context: ./apps/api
     restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
     environment:
       JAI_VERSION: ${JAI_VERSION:-0.1.0}
       JAI_DB_HOST: postgres
