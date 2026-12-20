@@ -23,9 +23,15 @@
 - The migration runner serializes concurrent runs with a PostgreSQL advisory lock and verifies checksums before skipping previously applied migrations.
 
 
-Separate credentials are required for migration/admin, application, analytics/read-only and AI read-only operations.
+The current POC provisions three distinct database credentials:
 
-The AI service must never use a PostgreSQL superuser.
+- `jai_admin`: migration administrator only.
+- `jai_app`: application DML role.
+- `jai_ai`: AI retrieval/tool role with SELECT access only to the required tenant-owned business and knowledge tables, plus INSERT-only access to `audit_events`.
+
+The AI role cannot read user identities, memberships, audit history, or migration metadata; it cannot insert, update or delete business records; and it cannot inherit the application or administrator role. It remains subject to tenant RLS. The API process holds both application and AI credentials, so this is database privilege separation and defense in depth, not process isolation. A separate analytics role is not currently provisioned; add one if a standalone analytics service is introduced.
+
+The AI service must never use a PostgreSQL superuser or the application DML credential for retrieval/tool queries.
 
 ## Secrets
 
