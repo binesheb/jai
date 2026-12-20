@@ -684,7 +684,7 @@ def customer_loyalty(
     customer_id: UUID,
     context: Annotated[dict, Depends(get_tenant_context)],
 ) -> dict:
-    with db_connect() as conn:
+    with db_connect(context["id"]) as conn:
         row = conn.execute(
             """SELECT la.id, la.tier, la.points_balance
                FROM loyalty_accounts la
