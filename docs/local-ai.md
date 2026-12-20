@@ -83,7 +83,7 @@ There are no AI write tools in this stage. Sales, customer, product, loyalty and
 - The API establishes tenant context after membership authorization.
 - PostgreSQL RLS adds defense-in-depth for tenant-owned business and knowledge tables.
 - Tool execution uses the current authenticated user's tenant context through the dedicated `jai_ai` role.
-- The AI role can SELECT only the required business/knowledge tables and INSERT audit events; it cannot write business data or read user identities, memberships, audit history or migration metadata.
+- The AI role has column-scoped SELECT only for fields required by the fixed tools and column-scoped INSERT for audit events; it cannot read customer contact/birthday fields, user identities, memberships, audit history or migration metadata, and cannot write business data.
 - AI chat and tool calls are audited; knowledge ingestion uses the application role and manager/administrator authorization.
 
 The API process holds both the application and AI credentials. Database role separation limits the AI query path, but does not isolate a compromised API process. Customers requiring stronger isolation should use a dedicated database or JAI instance.
