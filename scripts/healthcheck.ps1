@@ -22,7 +22,21 @@ Check "Docker" { docker version }
 Check "Docker Compose" { docker compose version }
 if(Test-Path (Join-Path $Repo "docker-compose.yml")){
   Push-Location $Repo
-  try { Check "Compose config" { docker compose config }; Check "Services" { docker compose ps } }
+  try {
+    Check "Compose config" { docker compose config }
+    Check "Services" { docker compose ps }
+    $apiPort = 8000
+    $envFile = Join-Path $Repo ".env"
+    if(Test-Path -LiteralPath $envFile){
+      $portLine = Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^JAI_API_PORT=' } | Select-Object -First 1
+      if($portLine){ $parsedPort = 0; if([int]::TryParse(($portLine -split '=',2)[1], [ref]$parsedPort) -and $parsedPort -gt 0 -and $parsedPort -le 65535){ $apiPort = $parsedPort } }
+    }
+    Check "JAI API readiness" {
+      $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$apiPort/health/ready" -TimeoutSec 10
+      if($response.StatusCode -ne 200){ throw "API readiness returned HTTP $($response.StatusCode)" }
+      "HTTP $($response.StatusCode)"
+    }
+  }
   finally { Pop-Location }
 }
 if($failed){ Log "JAI health check FAILED." "ERROR"; Write-Host "JAI health check FAILED. Log: $Log" -ForegroundColor Red; exit 1 }
