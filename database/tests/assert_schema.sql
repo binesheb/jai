@@ -81,7 +81,8 @@ BEGIN
     IF NOT has_table_privilege('jai_ai', 'public.sales', 'SELECT')
        OR NOT has_table_privilege('jai_ai', 'public.customers', 'SELECT')
        OR NOT has_table_privilege('jai_ai', 'public.knowledge_chunks', 'SELECT')
-       OR NOT has_table_privilege('jai_ai', 'public.audit_events', 'INSERT') THEN
+       OR NOT has_table_privilege('jai_ai', 'public.audit_events', 'INSERT')
+       OR NOT has_sequence_privilege('jai_ai', 'public.audit_events_id_seq', 'USAGE') THEN
         RAISE EXCEPTION 'AI role lacks required read/audit privileges';
     END IF;
 
@@ -91,6 +92,7 @@ BEGIN
        OR has_table_privilege('jai_ai', 'public.users', 'SELECT')
        OR has_table_privilege('jai_ai', 'public.organization_memberships', 'SELECT')
        OR has_table_privilege('jai_ai', 'public.audit_events', 'SELECT')
+       OR has_sequence_privilege('jai_ai', 'public.audit_events_id_seq', 'SELECT')
        OR has_table_privilege('jai_ai', 'public.jai_schema_migrations', 'SELECT') THEN
         RAISE EXCEPTION 'AI role has excess business, identity, audit or migration privileges';
     END IF;

@@ -225,6 +225,11 @@ def test_complete_tenant_scoped_business_flow():
         with ai_db_connect(org_one) as ai_conn:
             assert ai_conn.execute("SELECT count(*) FROM sales").fetchone()[0] == 2
             assert ai_conn.execute("SELECT count(*) FROM customers").fetchone()[0] == 1
+            ai_conn.execute(
+                """INSERT INTO audit_events (organization_id, action, resource_type, outcome)
+                   VALUES (%s, 'test.ai.readonly', 'integration', 'success')""",
+                (org_one,),
+            )
 
         hidden_loyalty = client.get(
             f"/api/v1/customers/{customer_two}/loyalty",
