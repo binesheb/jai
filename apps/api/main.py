@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field
 
-from ai_service import AIServiceError, get_runtime_status, ingest_document, run_chat
+from ai_service import AIServiceError, get_runtime_status, prepare_document, run_chat, store_document
 
 APP_VERSION = os.getenv("JAI_VERSION", "0.1.0")
 DB_HOST = os.getenv("JAI_DB_HOST", "postgres")
@@ -882,15 +882,16 @@ def create_knowledge_document(
     context: Annotated[dict, Depends(require_roles("owner", "admin", "manager"))],
 ) -> dict:
     try:
+        prepared = prepare_document(payload.content)
         with db_connect(context["id"]) as conn:
-            return ingest_document(
+            return store_document(
                 conn,
                 context["id"],
                 context["user"]["id"],
                 payload.title,
-                payload.content,
                 payload.source_type,
                 payload.source_uri,
+                prepared,
             )
     except AIServiceError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
