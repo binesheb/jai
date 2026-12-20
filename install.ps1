@@ -491,6 +491,9 @@ function Ensure-Compose-Env {
   }
 
   $output | Set-Content -LiteralPath $envFile -Encoding UTF8
+  $currentIdentity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+  & icacls.exe $envFile /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" "${currentIdentity}:(F)" | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Could not restrict access to the JAI .env secrets file." }
   if ($changedKeys.Count -gt 0) {
     Log ("Updated missing or invalid local deployment settings: " + ($changedKeys -join ", "))
   } else {
@@ -882,7 +885,7 @@ try {
 
   Run-Command "docker compose config" {
     Push-Location $RepoDir
-    try { docker compose config } finally { Pop-Location }
+    try { docker compose config --quiet } finally { Pop-Location }
   }
 
   # Capture registry/network diagnostics before image pulls. Docker Compose's
