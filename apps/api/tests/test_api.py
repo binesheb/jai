@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from main import CustomerCreate, app
+from main import CustomerCreate, ProductCreate, app
 
 client = TestClient(app)
 
@@ -30,3 +30,22 @@ def test_protected_profile_requires_bearer_token():
 def test_customer_payload_rejects_empty_code():
     with pytest.raises(ValidationError):
         CustomerCreate.model_validate({"customer_code": "", "full_name": "Test Customer"})
+
+
+
+def test_product_payload_rejects_empty_sku():
+    with pytest.raises(ValidationError):
+        ProductCreate.model_validate({"sku": "", "name": "Test Product"})
+
+
+def test_product_catalog_requires_authentication():
+    response = client.get("/api/v1/products")
+    assert response.status_code == 401
+
+
+def test_product_creation_requires_authentication():
+    response = client.post(
+        "/api/v1/products",
+        json={"sku": "SKU-001", "name": "Demo Product"},
+    )
+    assert response.status_code == 401
