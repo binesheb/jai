@@ -65,7 +65,7 @@ jobs:
           docker compose up -d web
           web_ready=false
           for attempt in $(seq 1 30); do
-            if docker compose exec -T web curl -fsS http://127.0.0.1:8080/health/ready >/dev/null 2>&1; then
+            if docker compose exec -T web curl -fsS --connect-timeout 2 --max-time 5 http://127.0.0.1:8080/health/ready >/dev/null 2>&1; then
               web_ready=true
               break
             fi
@@ -76,8 +76,8 @@ jobs:
             docker compose logs --no-color --tail 200 web
             exit 1
           fi
-          docker compose exec -T web sh -c "curl -fsS http://127.0.0.1:8080/ -o /tmp/index.html && grep -q 'JAI' /tmp/index.html"
-          docker compose exec -T web curl -fsS http://127.0.0.1:8080/app.js -o /dev/null
+          docker compose exec -T web sh -c "curl -fsS --connect-timeout 2 --max-time 5 http://127.0.0.1:8080/ -o /tmp/index.html && grep -q 'JAI' /tmp/index.html"
+          docker compose exec -T web curl -fsS --connect-timeout 2 --max-time 5 http://127.0.0.1:8080/app.js -o /dev/null
           docker compose down -v
 
       - name: Check required product files
