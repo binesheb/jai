@@ -8,12 +8,11 @@
 
 ## Identity
 
-- Passwords use modern password hashing.
-- Privileged accounts require MFA in production.
-- Sessions have expiry and revocation.
-- RBAC follows least privilege.
+- Passwords use Argon2 password hashing.
+- Access tokens expire.
+- Initial tenant role checks are implemented.
+- MFA for privileged accounts, revocable sessions and a complete role-permission matrix are production gates; they are not implemented in this POC.
 
-## Database
 ## Database privilege separation
 
 - `jai_admin` (or the configured migration administrator) is used only by the migration runner.
@@ -45,8 +44,11 @@ Authoritative values come from application services and databases. AI writes req
 
 ## Data protection
 
-- Encrypt backups.
-- Use TLS for network traffic.
+The default deployment keeps PostgreSQL, Redis, the API and Ollama on a private Docker network and binds the web gateway to loopback. The default gateway is HTTP, so it must remain behind a trusted local/reverse-proxy boundary.
+
+Production requirements:
+- Encrypt backups and maintain off-server copies.
+- Terminate TLS at a trusted ingress.
 - Use encrypted storage where appropriate.
 - Minimize sensitive model context.
 - Prefer local models for sensitive business data.
@@ -61,15 +63,15 @@ Logs must not become a secondary source of sensitive-data leakage. Credentials, 
 
 ## Supply chain
 
-Pin production image versions, scan dependencies/images, keep supported versions current and verify release artifacts where practical.
+Current images are version-tagged, but not all are pinned by immutable digest. Before production, pin image digests, scan dependencies and container images, keep supported versions current and verify release artifacts where practical.
 
 ## Security testing
 
-Before real customer data:
-- dependency scanning
-- container scanning
-- authentication and authorization tests
-- tenant-isolation tests
-- backup restore test
-- AI prompt-injection/tool-authorization tests
-- basic penetration test
+Implemented POC evidence includes API contract tests, two-tenant RLS assertions, staff RBAC checks, AI tool-call limits and a prompt-injection boundary regression test.
+
+Remaining before real customer data:
+- Automated dependency and container vulnerability scanning.
+- A complete authentication/authorization matrix and privileged-account MFA.
+- Production backup/restore drill.
+- Broader AI prompt-injection and tool-authorization testing on the selected local model.
+- Independent penetration test.
