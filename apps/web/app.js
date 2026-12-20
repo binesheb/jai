@@ -153,13 +153,25 @@ function metric(label, value, hint) {
   return `<div class="metric"><div class="label">${escapeHtml(label)}</div><div class="value">${escapeHtml(value)}</div><div class="hint">${escapeHtml(hint)}</div></div>`;
 }
 
+function formatMoney(value, currency = "INR") {
+  const amount = Number(value);
+  try {
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency }).format(amount);
+  } catch {
+    return `${currency} ${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  }
+}
+
 async function renderDashboard() {
   const data = await api("/api/v1/analytics/overview");
   const sales = await api("/api/v1/sales?limit=8");
+  const netSales = data.sales_by_currency?.length
+    ? data.sales_by_currency.map((item) => formatMoney(item.net_sales, item.currency)).join(" · ")
+    : formatMoney(0, "INR");
   $("#page-content").innerHTML = `
     <div class="page-head"><div><h2>Business snapshot</h2><div class="subtle">Lifetime totals for ${escapeHtml(currentOrganization.name)}</div></div><span class="pill">PRIVATE WORKSPACE</span></div>
     <div class="metric-grid">
-      ${metric("Net sales", `₹${Number(data.net_sales).toLocaleString("en-IN", {maximumFractionDigits:2})}`, "Recorded transactions")}
+      ${metric("Net sales", netSales, "Recorded transactions · grouped by currency")}
       ${metric("Transactions", Number(data.sales_count).toLocaleString("en-IN"), "Sales recorded")}
       ${metric("Customers", Number(data.customer_count).toLocaleString("en-IN"), "Customer profiles")}
       ${metric("Active locations", Number(data.active_location_count).toLocaleString("en-IN"), "Operating locations")}
@@ -169,7 +181,10 @@ async function renderDashboard() {
 }
 
 function salesTable(items) {
-  return `<div class="table-wrap"><table><thead><tr><th>Reference</th><th>Date</th><th>Gross</th><th>Discount</th><th>Net amount</th></tr></thead><tbody>${items.map((item) => `<tr><td>${escapeHtml(item.external_sale_id)}</td><td>${escapeHtml(new Date(item.sale_at).toLocaleString())}</td><td>₹${Number(item.gross_amount).toLocaleString("en-IN")}</td><td>₹${Number(item.discount_amount).toLocaleString("en-IN")}</td><td><strong>₹${Number(item.net_amount).toLocaleString("en-IN")}</strong></td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-wrap"><table><thead><tr><th>Reference</th><th>Date</th><th>Gross</th><th>Discount</th><th>Net amount</th></tr></thead><tbody>${items.map((item) => {
+    const currency = item.currency || "INR";
+    return `<tr><td>${escapeHtml(item.external_sale_id)}</td><td>${escapeHtml(new Date(item.sale_at).toLocaleString())}</td><td>${escapeHtml(formatMoney(item.gross_amount, currency))}</td><td>${escapeHtml(formatMoney(item.discount_amount, currency))}</td><td><strong>${escapeHtml(formatMoney(item.net_amount, currency))}</strong></td></tr>`;
+  }).join("")}</tbody></table></div>`;
 }
 
 async function renderLocations() {
