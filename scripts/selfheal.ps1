@@ -363,6 +363,10 @@ if(Docker-Ready -and (Test-Path (Join-Path $Repo "docker-compose.yml"))){
     foreach($image in @("redis:7-alpine","pgvector/pgvector:0.8.6-pg16")){
       Invoke-Step "Direct image diagnostic: $image" { docker pull $image } | Out-Null
     }
+    if(-not (Invoke-Step "Rebuilding JAI API image from the refreshed source" { docker compose build --pull api })){
+      throw "JAI API image rebuild failed; refusing to report success with potentially stale code."
+    }
+    $fixed=$true
     if(Invoke-Step "Recreating JAI services" { docker compose up -d --remove-orphans }){ $fixed=$true }
   } finally { Pop-Location }
 }
