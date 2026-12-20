@@ -20,6 +20,8 @@ DB_PORT = int(os.getenv("JAI_DB_PORT", "5432"))
 DB_NAME = os.getenv("JAI_POSTGRES_DB", "jai")
 DB_USER = os.getenv("JAI_DB_USER", "jai_app")
 DB_PASSWORD = os.getenv("JAI_DB_PASSWORD", "")
+AI_DB_USER = os.getenv("JAI_AI_DB_USER", "jai_ai")
+AI_DB_PASSWORD = os.getenv("JAI_AI_DB_PASSWORD", "")
 JWT_SECRET = os.getenv("JAI_JWT_SECRET", "")
 BOOTSTRAP_TOKEN = os.getenv("JAI_BOOTSTRAP_TOKEN", "")
 JWT_ALGORITHM = "HS256"
@@ -53,6 +55,22 @@ def db_connect(organization_id: UUID | str | None = None):
     if organization_id is not None:
         # SET LOCAL is transaction-scoped and is cleared automatically when the
         # connection context commits or rolls back.
+        conn.execute(
+            "SELECT set_config('jai.organization_id', %s, true)",
+            (str(organization_id),),
+        )
+    return conn
+
+
+def ai_db_connect(organization_id: UUID | str | None = None):
+    """Open an RLS-scoped connection using the dedicated read-only AI role."""
+    if not AI_DB_PASSWORD or AI_DB_USER == DB_USER:
+        raise HTTPException(status_code=503, detail="Dedicated AI database credentials are not configured")
+    conn = psycopg.connect(
+        host=DB_HOST, port=DB_PORT, dbname=DB_NAME,
+        user=AI_DB_USER, password=AI_DB_PASSWORD, connect_timeout=5,
+    )
+    if organization_id is not None:
         conn.execute(
             "SELECT set_config('jai.organization_id', %s, true)",
             (str(organization_id),),
