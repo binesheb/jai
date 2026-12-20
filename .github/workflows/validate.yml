@@ -47,11 +47,20 @@ jobs:
           docker compose exec -T postgres psql -U jai_admin -d jai -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';"
           docker compose exec -T postgres psql -U jai_admin -d jai -v ON_ERROR_STOP=1 < database/tests/assert_schema.sql
           docker compose up -d api
+          api_ready=false
           for attempt in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8000/health/ready >/dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:8000/health/ready >/dev/null 2>&1; then
+              api_ready=true
+              break
+            fi
             sleep 2
           done
-          curl -fsS http://127.0.0.1:8000/health/ready >/dev/null
+          if [ "$api_ready" != "true" ]; then
+            docker compose ps -a
+            docker compose logs --no-color --tail 200 api
+            docker inspect jai-api-1 --format '{{json .State}}' || true
+            exit 1
+          fi
           docker compose exec -T -e JAI_RUN_DB_INTEGRATION=1 api python -m pytest -q -p no:cacheprovider tests/integration_smoke.py
           docker compose down -v
 
