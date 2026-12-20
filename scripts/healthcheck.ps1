@@ -23,7 +23,7 @@ Check "Docker Compose" { docker compose version }
 if(Test-Path (Join-Path $Repo "docker-compose.yml")){
   Push-Location $Repo
   try {
-    Check "Compose config" { docker compose config }
+    Check "Compose config" { docker compose config --quiet }
     Check "Services" { docker compose ps }
     $apiPort = 8000
     $webPort = 8080
