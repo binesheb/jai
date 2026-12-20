@@ -6,12 +6,11 @@ on:
   issues:
     types: [opened, reopened, edited]
 
-permissions: {}
+permissions:
+  issues: write
 
 jobs:
   incident:
-    permissions:
-      issues: write
     runs-on: ubuntu-latest
     steps:
       - name: Rewrite incident log into a resolution checklist
