@@ -26,7 +26,7 @@ jobs:
 
       - name: Run API contract tests
         working-directory: apps/api
-        run: pytest -q
+        run: python -m pytest -q
 
       - name: Validate Docker Compose
         run: cp .env.example .env && docker compose config
