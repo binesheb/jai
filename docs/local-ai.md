@@ -69,7 +69,7 @@ The local model can request only these typed, read-only application tools:
 - `get_customer_loyalty`
 - `get_top_products`
 
-The API validates tool names and arguments, permits at most four tool calls per chat, caps the final model response at 20,000 characters, executes fixed SQL through the tenant-scoped application connection, and audits each tool call. Monetary aggregates are grouped by the recorded three-letter currency; JAI does not add unlike currencies together or silently convert them. Product results identify their sale currency and rank the top products independently within each currency. The model receives results, not database credentials or unrestricted SQL access.
+The API validates tool names and arguments, permits at most four tool calls per chat, caps the final model response at 20,000 characters, executes fixed SQL through a dedicated tenant-scoped `jai_ai` database connection, and audits each tool call. Monetary aggregates are grouped by the recorded three-letter currency; JAI does not add unlike currencies together or silently convert them. Product results identify their sale currency and rank the top products independently within each currency. The model receives results, not database credentials or unrestricted SQL access.
 
 An explicitly tagged model setting (for example, `qwen3:8b`) must match an installed Ollama tag exactly. An untagged model name resolves only to that model's `:latest` tag; it does not match an arbitrary size or quantization tag.
 
@@ -82,10 +82,11 @@ There are no AI write tools in this stage. Sales, customer, product, loyalty and
 - The model cannot choose a tenant.
 - The API establishes tenant context after membership authorization.
 - PostgreSQL RLS adds defense-in-depth for tenant-owned business and knowledge tables.
-- Tool execution uses the current authenticated user's tenant context.
-- AI chat, knowledge ingestion and tool calls are audited.
+- Tool execution uses the current authenticated user's tenant context through the dedicated `jai_ai` role.
+- The AI role can SELECT only the required business/knowledge tables and INSERT audit events; it cannot write business data or read user identities, memberships, audit history or migration metadata.
+- AI chat and tool calls are audited; knowledge ingestion uses the application role and manager/administrator authorization.
 
-The shared application database credential remains a trusted component. Customers requiring isolation against a compromised API process should use a dedicated database or JAI instance.
+The API process holds both the application and AI credentials. Database role separation limits the AI query path, but does not isolate a compromised API process. Customers requiring stronger isolation should use a dedicated database or JAI instance.
 
 ## Offline operation
 
