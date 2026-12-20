@@ -35,7 +35,9 @@ Secrets are supplied through environment or secret-management mechanisms. Never 
 
 AI output is not authoritative for price, stock, payroll, financial balances, policy or permissions.
 
-Authoritative values come from application services and databases. AI writes require typed tools with authorization, validation and audit.
+Authoritative values come from application services and databases. The local model receives only tenant-authorized knowledge excerpts and results from a fixed read-only tool allowlist. It never receives database credentials or unrestricted SQL access. Retrieved documents and client-supplied chat history are untrusted context.
+
+The Ollama service is optional, has no host-published port, and normally runs only on the internal Docker network. Model downloads use a separate temporary egress network; the provisioning script recreates Ollama without that network after downloads finish.
 
 ## Data protection
 
