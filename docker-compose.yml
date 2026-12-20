@@ -1,4 +1,26 @@
 services:
+  migrate:
+    build:
+      context: ./apps/api
+    command: ["python", "migrate.py"]
+    restart: "no"
+    environment:
+      JAI_DB_HOST: postgres
+      JAI_DB_PORT: 5432
+      JAI_POSTGRES_DB: ${JAI_POSTGRES_DB:-jai}
+      JAI_POSTGRES_USER: ${JAI_POSTGRES_USER:-jai_admin}
+      JAI_POSTGRES_PASSWORD: ${JAI_POSTGRES_PASSWORD:?Set JAI_POSTGRES_PASSWORD}
+      JAI_APP_DB_USER: ${JAI_APP_DB_USER:-jai_app}
+      JAI_APP_DB_PASSWORD: ${JAI_APP_DB_PASSWORD:?Set JAI_APP_DB_PASSWORD}
+      JAI_MIGRATIONS_DIR: /migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./database/migrations:/migrations:ro
+    networks:
+      - backend
+
   api:
     build:
       context: ./apps/api
@@ -8,14 +30,14 @@ services:
       JAI_DB_HOST: postgres
       JAI_DB_PORT: 5432
       JAI_POSTGRES_DB: ${JAI_POSTGRES_DB:-jai}
-      JAI_POSTGRES_USER: ${JAI_POSTGRES_USER:-jai}
-      JAI_POSTGRES_PASSWORD: ${JAI_POSTGRES_PASSWORD:?Set JAI_POSTGRES_PASSWORD}
+      JAI_DB_USER: ${JAI_APP_DB_USER:-jai_app}
+      JAI_DB_PASSWORD: ${JAI_APP_DB_PASSWORD:?Set JAI_APP_DB_PASSWORD}
       JAI_JWT_SECRET: ${JAI_JWT_SECRET:?Set JAI_JWT_SECRET}
       JAI_BOOTSTRAP_TOKEN: ${JAI_BOOTSTRAP_TOKEN:?Set JAI_BOOTSTRAP_TOKEN}
       JAI_ACCESS_TOKEN_MINUTES: ${JAI_ACCESS_TOKEN_MINUTES:-30}
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     networks:
@@ -33,18 +55,16 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${JAI_POSTGRES_DB:-jai}
-      POSTGRES_USER: ${JAI_POSTGRES_USER:-jai}
+      POSTGRES_USER: ${JAI_POSTGRES_USER:-jai_admin}
       POSTGRES_PASSWORD: ${JAI_POSTGRES_PASSWORD:?Set JAI_POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./database/migrations:/docker-entrypoint-initdb.d:ro
-      - ./database/tests:/tests:ro
     networks:
       - backend
     expose:
       - "5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${JAI_POSTGRES_USER:-jai} -d ${JAI_POSTGRES_DB:-jai}"]
+      test: ["CMD-SHELL", "pg_isready -U ${JAI_POSTGRES_USER:-jai_admin} -d ${JAI_POSTGRES_DB:-jai}"]
       interval: 10s
       timeout: 5s
       retries: 10
