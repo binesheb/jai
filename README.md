@@ -190,6 +190,6 @@ scripts/
 
 The existing bootstrap, Docker infrastructure, health checks and self-healing mechanisms are being retained and evolved into the reusable product platform.
 
-## License
+## Licensing
 
-See [LICENSE](LICENSE).
+The licensing model and commercial distribution terms will be defined before public release.
