@@ -10,6 +10,7 @@ import jwt
 import psycopg
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.responses import JSONResponse
 from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field
 
@@ -30,6 +31,14 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
 )
+@app.exception_handler(psycopg.errors.UniqueViolation)
+async def unique_conflict_handler(request, exc):
+    return JSONResponse(
+        status_code=409,
+        content={"detail": "A record with the same unique identifier already exists"},
+    )
+
+
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token")
 password_hash = PasswordHash.recommended()
 
@@ -326,6 +335,62 @@ def list_customers(
             "mobile": r[3], "email": r[4], "city": r[5],
             "marketing_consent": r[6], "created_at": r[7].isoformat(),
         } for r in rows],
+    }
+
+
+@app.get("/api/v1/sales", tags=["sales"])
+def list_sales(
+    context: Annotated[dict, Depends(get_tenant_context)],
+    limit: int = 50,
+    offset: int = 0,
+    start_at: datetime | None = None,
+    end_at: datetime | None = None,
+    location_id: UUID | None = None,
+) -> dict:
+    if not 1 <= limit <= 200 or offset < 0:
+        raise HTTPException(status_code=400, detail="Invalid pagination")
+    for value in (start_at, end_at):
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise HTTPException(status_code=422, detail="Date filters must include a timezone offset")
+    if start_at and end_at and start_at > end_at:
+        raise HTTPException(status_code=422, detail="start_at must be earlier than or equal to end_at")
+
+    organization_id = context["id"]
+    with db_connect() as conn:
+        filters = (organization_id, start_at, start_at, end_at, end_at, location_id, location_id)
+        total = conn.execute(
+            """SELECT count(*) FROM sales
+               WHERE organization_id = %s
+                 AND (%s IS NULL OR sale_at >= %s)
+                 AND (%s IS NULL OR sale_at <= %s)
+                 AND (%s IS NULL OR location_id = %s)""",
+            filters,
+        ).fetchone()[0]
+        rows = conn.execute(
+            """SELECT id, external_sale_id, location_id, customer_id, sale_at,
+                      gross_amount, discount_amount, net_amount, currency
+               FROM sales
+               WHERE organization_id = %s
+                 AND (%s IS NULL OR sale_at >= %s)
+                 AND (%s IS NULL OR sale_at <= %s)
+                 AND (%s IS NULL OR location_id = %s)
+               ORDER BY sale_at DESC
+               LIMIT %s OFFSET %s""",
+            (*filters, limit, offset),
+        ).fetchall()
+    return {
+        "total": total,
+        "items": [{
+            "id": str(row[0]),
+            "external_sale_id": row[1],
+            "location_id": str(row[2]) if row[2] else None,
+            "customer_id": str(row[3]) if row[3] else None,
+            "sale_at": row[4].isoformat(),
+            "gross_amount": str(row[5]),
+            "discount_amount": str(row[6]),
+            "net_amount": str(row[7]),
+            "currency": row[8].strip(),
+        } for row in rows],
     }
 
 
