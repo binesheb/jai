@@ -413,9 +413,19 @@ def run_chat(
         + (source_context if source_context else "(No matching knowledge documents were found.)")
     )
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
-    for turn in (history or [])[-10:]:
-        if turn.get("role") in {"user", "assistant"} and isinstance(turn.get("content"), str):
-            messages.append({"role": turn["role"], "content": turn["content"][:4000]})
+    history_budget = 8_000
+    selected_history: list[dict[str, str]] = []
+    for turn in reversed((history or [])[-10:]):
+        if turn.get("role") not in {"user", "assistant"} or not isinstance(turn.get("content"), str):
+            continue
+        content = turn["content"][-history_budget:]
+        if not content:
+            continue
+        selected_history.append({"role": turn["role"], "content": content})
+        history_budget -= len(content)
+        if history_budget <= 0:
+            break
+    messages.extend(reversed(selected_history))
     messages.append({"role": "user", "content": question})
     tools_used: list[str] = []
 
