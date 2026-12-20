@@ -43,13 +43,21 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token")
 password_hash = PasswordHash.recommended()
 
 
-def db_connect():
+def db_connect(organization_id: UUID | str | None = None):
     if not DB_PASSWORD:
         raise HTTPException(status_code=503, detail="Database credentials are not configured")
-    return psycopg.connect(
+    conn = psycopg.connect(
         host=DB_HOST, port=DB_PORT, dbname=DB_NAME,
         user=DB_USER, password=DB_PASSWORD, connect_timeout=5,
     )
+    if organization_id is not None:
+        # SET LOCAL is transaction-scoped and is cleared automatically when the
+        # connection context commits or rolls back.
+        conn.execute(
+            "SELECT set_config('jai.organization_id', %s, true)",
+            (str(organization_id),),
+        )
+    return conn
 
 
 def require_runtime_secrets() -> None:
@@ -205,6 +213,7 @@ def bootstrap(payload: BootstrapRequest) -> dict:
             (payload.organization_name, payload.organization_slug),
         ).fetchone()
         org_id = row[0]
+        conn.execute("SELECT set_config('jai.organization_id', %s, true)", (str(org_id),))
         user_id = conn.execute(
             """INSERT INTO users (email, password_hash, display_name, is_superadmin)
                VALUES (%s, %s, %s, TRUE) RETURNING id""",
@@ -283,7 +292,7 @@ def create_location(
     payload: LocationCreate,
     context: Annotated[dict, Depends(require_roles("owner", "admin"))],
 ) -> dict:
-    with db_connect() as conn:
+    with db_connect(context["id"]) as conn:
         row = conn.execute(
             """INSERT INTO locations (organization_id, name, code)
                VALUES (%s, %s, %s) RETURNING id, name, code, status""",
@@ -299,7 +308,7 @@ def create_location(
 
 @app.get("/api/v1/locations", tags=["locations"])
 def list_locations(context: Annotated[dict, Depends(get_tenant_context)]) -> list[dict]:
-    with db_connect() as conn:
+    with db_connect(context["id"]) as conn:
         rows = conn.execute(
             """SELECT id, name, code, status FROM locations
                WHERE organization_id = %s ORDER BY name""",
@@ -313,7 +322,7 @@ def create_customer(
     payload: CustomerCreate,
     context: Annotated[dict, Depends(require_roles("owner", "admin", "manager", "staff"))],
 ) -> dict:
-    with db_connect() as conn:
+    with db_connect(context["id"]) as conn:
         row = conn.execute(
             """INSERT INTO customers
                (organization_id, customer_code, full_name, mobile, email, city, marketing_consent)
@@ -342,7 +351,7 @@ def list_customers(
 ) -> dict:
     if not 1 <= limit <= 200 or offset < 0:
         raise HTTPException(status_code=400, detail="Invalid pagination")
-    with db_connect() as conn:
+    with db_connect(context["id"]) as conn:
         total = conn.execute(
             "SELECT count(*) FROM customers WHERE organization_id = %s", (context["id"],)
         ).fetchone()[0]
@@ -380,7 +389,7 @@ def list_sales(
         raise HTTPException(status_code=422, detail="start_at must be earlier than or equal to end_at")
 
     organization_id = context["id"]
-    with db_connect() as conn:
+    with db_connect(context["id"]) as conn:
         filters = (organization_id, start_at, start_at, end_at, end_at, location_id, location_id)
         total = conn.execute(
             """SELECT count(*) FROM sales
@@ -420,7 +429,7 @@ def list_sales(
 
 @app.get("/api/v1/analytics/overview", tags=["analytics"])
 def analytics_overview(context: Annotated[dict, Depends(get_tenant_context)]) -> dict:
-    with db_connect() as conn:
+    with db_connect(context["id"]) as conn:
         row = conn.execute(
             """SELECT count(*), coalesce(sum(net_amount), 0), coalesce(avg(net_amount), 0)
                FROM sales WHERE organization_id = %s""",
@@ -461,6 +470,7 @@ def create_organization(
             "INSERT INTO organizations (name, slug) VALUES (%s, %s) RETURNING id",
             (payload.name, payload.slug),
         ).fetchone()[0]
+        conn.execute("SELECT set_config('jai.organization_id', %s, true)", (str(org_id),))
         conn.execute(
             "INSERT INTO organization_memberships (organization_id, user_id, role) VALUES (%s, %s, 'owner')",
             (org_id, user["id"]),
@@ -484,7 +494,7 @@ def create_product(
     payload: ProductCreate,
     context: Annotated[dict, Depends(require_roles("owner", "admin", "manager"))],
 ) -> dict:
-    with db_connect() as conn:
+    with db_connect(context["id"]) as conn:
         row = conn.execute(
             """INSERT INTO products (organization_id, sku, name, category)
                VALUES (%s, %s, %s, %s)
@@ -512,7 +522,7 @@ def list_products(
 ) -> dict:
     if not 1 <= limit <= 200 or offset < 0:
         raise HTTPException(status_code=400, detail="Invalid pagination")
-    with db_connect() as conn:
+    with db_connect(context["id"]) as conn:
         total = conn.execute(
             """SELECT count(*) FROM products
                WHERE organization_id = %s AND (%s = FALSE OR active = TRUE)""",
@@ -573,7 +583,7 @@ def create_sale(
         item_values.append((item, line_gross, line_total))
 
     net = gross - total_discount
-    with db_connect() as conn:
+    with db_connect(context["id"]) as conn:
         if conn.execute(
             "SELECT 1 FROM locations WHERE id = %s AND organization_id = %s AND status = 'active'",
             (payload.location_id, organization_id),
@@ -718,7 +728,7 @@ def create_user(
     if payload.role == "owner" and context["role"] != "owner" and not context["user"]["is_superadmin"]:
         raise HTTPException(status_code=403, detail="Only an organization owner can assign the owner role")
     email = str(payload.email).lower()
-    with db_connect() as conn:
+    with db_connect(context["id"]) as conn:
         row = conn.execute(
             "SELECT id FROM users WHERE lower(email) = lower(%s)",
             (email,),
@@ -761,7 +771,7 @@ class LoyaltySettingsUpdate(BaseModel):
 
 @app.get("/api/v1/loyalty/settings", tags=["loyalty"])
 def get_loyalty_settings(context: Annotated[dict, Depends(get_tenant_context)]) -> dict:
-    with db_connect() as conn:
+    with db_connect(context["id"]) as conn:
         row = conn.execute(
             """SELECT program_name, is_active, points_per_100_currency, minimum_redemption_points
                FROM loyalty_program_settings WHERE organization_id = %s""",
@@ -782,7 +792,7 @@ def update_loyalty_settings(
     payload: LoyaltySettingsUpdate,
     context: Annotated[dict, Depends(require_roles("owner", "admin"))],
 ) -> dict:
-    with db_connect() as conn:
+    with db_connect(context["id"]) as conn:
         row = conn.execute(
             """UPDATE loyalty_program_settings
                SET program_name = %s, is_active = %s, points_per_100_currency = %s,
