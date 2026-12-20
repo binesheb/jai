@@ -1,6 +1,6 @@
 name: JAI Incident Review
 
-"on":
+on:
   push:
     branches: [main]
   issues:
