@@ -36,7 +36,7 @@ The optional Ollama runtime is started with the `ai` Compose profile. The API re
 - `JAI_AI_DB_USER`
 - `JAI_AI_DB_PASSWORD`
 
-The AI query path uses the separate `jai_ai` database role. It can read only the required tenant-owned business and knowledge tables and append audit events; it cannot modify business records. The migration runner provisions this role and its grants.
+The AI query path uses the separate `jai_ai` database role. It can read only the required columns in tenant-owned business and knowledge tables and append audit events; it cannot read customer contact/birthday fields or modify business records. The migration runner provisions this role and its grants.
 
 AI endpoints:
 
