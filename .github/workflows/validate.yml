@@ -33,12 +33,12 @@ jobs:
 
       - name: Boot PostgreSQL and apply migrations
         run: |
-          docker compose up -d postgres
+          docker compose up -d migrate
           for attempt in $(seq 1 30); do
             if docker compose exec -T postgres pg_isready -U jai -d jai; then break; fi
             sleep 2
           done
-          docker compose exec -T postgres psql -U jai -d jai -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';"
+          docker compose exec -T postgres psql -U jai_admin -d jai -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';"
           docker compose exec -T postgres psql -U jai -d jai -v ON_ERROR_STOP=1 -f /tests/assert_schema.sql
           docker compose down -v
 
