@@ -53,6 +53,12 @@ def test_runtime_status_reports_configured_models(monkeypatch):
     assert status["embedding_model_available"] is True
 
 
+def test_explicit_model_tag_requires_exact_match():
+    assert ai_service._model_is_available("qwen3:8b", ["qwen3:14b"]) is False
+    assert ai_service._model_is_available("qwen3:8b", ["qwen3:8b"]) is True
+    assert ai_service._model_is_available("embeddinggemma", ["embeddinggemma:latest"]) is True
+
+
 def test_runtime_status_degrades_cleanly_when_ollama_is_offline(monkeypatch):
     def unavailable(*_args, **_kwargs):
         raise ai_service.AIServiceError("runtime offline")
@@ -125,8 +131,8 @@ class FakeConnection:
 
     def execute(self, sql, params=None):
         self.statements.append((sql, params))
-        if "FROM sales" in sql and "count(*)" in sql:
-            return FakeCursor((2, 1250, 625, None, None))
+        if "FROM sales" in sql and "GROUP BY currency" in sql:
+            return FakeCursor(rows=[("INR", 2, 1250, 625, None, None)])
         return FakeCursor()
 
 
@@ -162,3 +168,41 @@ def test_run_chat_executes_only_authorized_read_tool(monkeypatch):
     assert result["tools_used"] == ["get_sales_summary"]
     assert any("ai.tool.call" in sql for sql, _ in connection.statements)
     assert any("ai.chat" in sql for sql, _ in connection.statements)
+    summary_sql = next(sql for sql, _ in connection.statements if "GROUP BY currency" in sql)
+    assert "currency" in summary_sql
+
+
+
+def test_search_knowledge_enables_iterative_hnsw_scan(monkeypatch):
+    monkeypatch.setattr(ai_service, "embed_texts", lambda _texts: [[0.1] * ai_service.VECTOR_DIMENSIONS])
+    class KnowledgeConnection(FakeConnection):
+        def execute(self, sql, params=None):
+            self.statements.append((sql, params))
+            if "SELECT count(*) FROM knowledge_documents" in sql:
+                return FakeCursor((1,))
+            if "ORDER BY kc.embedding" in sql:
+                return FakeCursor(rows=[("doc-1", "Policy", 0, "Relevant policy text", 0.1)])
+            return FakeCursor()
+    connection = KnowledgeConnection()
+    result = ai_service.search_knowledge(lambda: connection, "policy", limit=5)
+    assert len(result) == 1
+    assert any("hnsw.iterative_scan" in sql and "strict_order" in sql for sql, _ in connection.statements)
+
+
+def test_sales_summary_returns_separate_currency_totals():
+    class CurrencyConnection(FakeConnection):
+        def execute(self, sql, params=None):
+            self.statements.append((sql, params))
+            if "GROUP BY currency" in sql:
+                return FakeCursor(rows=[
+                    ("EUR", 1, 50, 50, None, None),
+                    ("INR", 2, 1250, 625, None, None),
+                ])
+            return FakeCursor()
+    connection = CurrencyConnection()
+    result = ai_service._execute_tool(connection, uuid4(), uuid4(), "get_sales_summary", {})
+    assert result["sale_count"] == 3
+    assert [(item["currency"], item["net_sales"]) for item in result["sales_by_currency"]] == [
+        ("EUR", 50.0), ("INR", 1250.0)
+    ]
+    assert "net_sales" not in result
