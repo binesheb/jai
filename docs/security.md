@@ -26,7 +26,7 @@ The current POC provisions three distinct database credentials:
 
 - `jai_admin`: migration administrator only.
 - `jai_app`: application DML role.
-- `jai_ai`: AI retrieval/tool role with SELECT access only to the required tenant-owned business and knowledge tables, plus INSERT-only access to `audit_events`.
+- `jai_ai`: AI retrieval/tool role with column-scoped SELECT access only to the fields required by the fixed tools, plus column-scoped INSERT access for audit events.
 
 The AI role cannot read user identities, memberships, audit history, or migration metadata; it cannot insert, update or delete business records; and it cannot inherit the application or administrator role. It remains subject to tenant RLS. The API process holds both application and AI credentials, so this is database privilege separation and defense in depth, not process isolation. A separate analytics role is not currently provisioned; add one if a standalone analytics service is introduced.
 
