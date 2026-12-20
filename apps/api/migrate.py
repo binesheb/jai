@@ -101,6 +101,9 @@ def main() -> None:
             admin_role = sql.Identifier(ADMIN_USER)
             db_identifier = sql.Identifier(DB_NAME)
             conn.execute(
+                sql.SQL("REVOKE {} FROM {}").format(admin_role, app_role)
+            )
+            conn.execute(
                 sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(db_identifier, app_role)
             )
             conn.execute(
