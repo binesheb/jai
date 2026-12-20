@@ -180,7 +180,7 @@ def test_search_knowledge_enables_iterative_hnsw_scan(monkeypatch):
     class KnowledgeConnection(FakeConnection):
         def execute(self, sql, params=None):
             self.statements.append((sql, params))
-            if "SELECT count(*) FROM knowledge_documents" in sql:
+            if "SELECT count(id) FROM knowledge_documents" in sql:
                 return FakeCursor((1,))
             if "ORDER BY kc.embedding" in sql:
                 return FakeCursor(rows=[("doc-1", "Policy", 0, "Relevant policy text", 0.1)])
