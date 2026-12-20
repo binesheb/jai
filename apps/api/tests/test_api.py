@@ -49,3 +49,9 @@ def test_product_creation_requires_authentication():
         json={"sku": "SKU-001", "name": "Demo Product"},
     )
     assert response.status_code == 401
+
+
+
+def test_sales_listing_requires_authentication():
+    response = client.get("/api/v1/sales")
+    assert response.status_code == 401
