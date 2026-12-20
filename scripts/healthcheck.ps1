@@ -41,20 +41,11 @@ if (Test-Path (Join-Path $Repo "docker-compose.yml")) {
     Check "Compose config" { docker compose config --quiet }
     Check "Services" { docker compose ps }
 
-    $apiPort = 8000
     $webPort = 8080
     $envFile = Join-Path $Repo ".env"
     if (Test-Path -LiteralPath $envFile) {
       $settings = Get-Content -LiteralPath $envFile
-      $apiSetting = $settings | Where-Object { $_.StartsWith("JAI_API_PORT=") } | Select-Object -First 1
       $webSetting = $settings | Where-Object { $_.StartsWith("JAI_WEB_PORT=") } | Select-Object -First 1
-      if ($apiSetting) {
-        $parsedPort = 0
-        $value = ($apiSetting -split "=", 2)[1]
-        if ([int]::TryParse($value, [ref]$parsedPort) -and $parsedPort -gt 0 -and $parsedPort -le 65535) {
-          $apiPort = $parsedPort
-        }
-      }
       if ($webSetting) {
         $parsedPort = 0
         $value = ($webSetting -split "=", 2)[1]
@@ -64,8 +55,8 @@ if (Test-Path (Join-Path $Repo "docker-compose.yml")) {
       }
     }
 
-    Check "JAI API readiness" {
-      $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$apiPort/health/ready" -TimeoutSec 10
+    Check "JAI API readiness via private gateway" {
+      $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$webPort/health/ready" -TimeoutSec 10
       if ($response.StatusCode -ne 200) {
         throw "API readiness returned HTTP $($response.StatusCode)"
       }
