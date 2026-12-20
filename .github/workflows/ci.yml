@@ -12,6 +12,7 @@ jobs:
       - name: Validate compose
         env:
           JAI_POSTGRES_PASSWORD: ci-only-password
+          JAI_APP_DB_PASSWORD: ci-only-app-password-not-used-in-production
           JAI_JWT_SECRET: ci-only-jwt-secret-that-is-not-used-in-production
           JAI_BOOTSTRAP_TOKEN: ci-only-bootstrap-token-that-is-not-used
         run: docker compose config
