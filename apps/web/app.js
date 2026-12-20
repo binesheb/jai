@@ -94,15 +94,16 @@ $("#login-form").addEventListener("submit", async (event) => {
     $("#user-avatar").textContent = (currentUser.display_name || "J").trim().charAt(0).toUpperCase();
     const selector = $("#organization-select");
     selector.innerHTML = organizations.map((org) => `<option value="${escapeHtml(org.id)}">${escapeHtml(org.name)}</option>`).join("");
-    selector.addEventListener("change", async () => {
-      currentOrganization = organizations.find((org) => org.id === selector.value);
-      await renderPage("dashboard");
-    });
     await renderPage("dashboard");
   } catch (error) {
     accessToken = null;
     notify(authMessage, error.message, true);
   }
+});
+
+$("#organization-select").addEventListener("change", async (event) => {
+  currentOrganization = organizations.find((org) => org.id === event.target.value);
+  await renderPage("dashboard");
 });
 
 $("#logout-button").addEventListener("click", () => {
