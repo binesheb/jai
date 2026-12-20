@@ -114,6 +114,7 @@ $("#logout-button").addEventListener("click", () => {
   currentUser = null;
   currentOrganization = null;
   organizations = [];
+  aiMessages = [];
   showAuth("login");
 });
 
