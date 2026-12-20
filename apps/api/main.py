@@ -926,13 +926,12 @@ def ai_chat(
     context: Annotated[dict, Depends(get_tenant_context)],
 ) -> dict:
     try:
-        with db_connect(context["id"]) as conn:
-            return run_chat(
-                conn,
-                context["id"],
-                context["user"]["id"],
-                payload.question.strip(),
-                [{"role": turn.role, "content": turn.content} for turn in payload.history],
-            )
+        return run_chat(
+            lambda: db_connect(context["id"]),
+            context["id"],
+            context["user"]["id"],
+            payload.question.strip(),
+            [{"role": turn.role, "content": turn.content} for turn in payload.history],
+        )
     except AIServiceError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
