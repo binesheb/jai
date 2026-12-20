@@ -7,19 +7,32 @@ Demonstrate that JAI can be installed privately and provide a reusable business 
 ## Required demo flow
 
 1. Install the stack on a clean supported machine.
-2. Start PostgreSQL/pgvector, Redis and API.
-3. Create an organization.
-4. Create locations and users.
-5. Load synthetic customers, products and sales.
-6. Calculate loyalty balances and transactions.
-7. Display management KPIs.
-8. Ask the local AI for a sales analysis.
-9. Search a company document with local RAG.
-10. Verify tenant isolation.
-11. Inspect audit events.
-12. Back up the database.
-13. Restore the backup to a clean environment.
-14. Run the same deployment with Internet access disabled after installation.
+2. Start PostgreSQL/pgvector, Redis, tracked migrations, API and the Nginx web workspace.
+3. Open the local JAI web workspace and complete one-time organization, administrator and first-location setup.
+4. Sign in and select the organization.
+5. Create locations, customers and products.
+6. Record sales and inspect the sales register.
+7. Configure the loyalty programme and verify points earned from sales.
+8. Display management KPIs.
+9. Ask the local AI for a sales analysis (local AI runtime integration is a later POC gate).
+10. Search a company document with local RAG (RAG integration is a later POC gate).
+11. Verify tenant isolation.
+12. Inspect audit events.
+13. Back up the database.
+14. Restore the backup to a clean environment.
+15. Run the same deployment with Internet access disabled after installation.
+
+## First-time setup
+
+The Windows installer generates separate PostgreSQL administrator and application credentials plus a one-time bootstrap token in the local `.env` file.
+
+Open the web workspace (default: `http://localhost:8080`), select **First-time setup**, and provide the bootstrap token. Retrieve it locally with:
+
+```powershell
+(Get-Content .env | Where-Object { $_ -match '^JAI_BOOTSTRAP_TOKEN=' }) -replace '^JAI_BOOTSTRAP_TOKEN=', ''
+```
+
+The API uses the restricted application database role. The migration runner alone receives the database administrator credentials.
 
 ## Data policy
 
