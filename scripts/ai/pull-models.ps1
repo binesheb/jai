@@ -62,10 +62,12 @@ if ($Gpu) {
 }
 
 Push-Location $RepoDir
+$downloadNetworkAttached = $false
 try {
   Write-Host "Starting the private Ollama runtime..." -ForegroundColor Cyan
   & docker compose @composeDownloadArgs --profile ai up -d ollama
   if ($LASTEXITCODE -ne 0) { throw "Could not start the Ollama runtime." }
+  $downloadNetworkAttached = $true
 
   $ready = $false
   for ($attempt = 1; $attempt -le 60; $attempt++) {
@@ -94,6 +96,7 @@ try {
   Write-Host "Removing temporary Internet access from the Ollama container..." -ForegroundColor Cyan
   & docker compose @composeRuntimeArgs --profile ai up -d --force-recreate ollama
   if ($LASTEXITCODE -ne 0) { throw "Could not return Ollama to the private network." }
+  $downloadNetworkAttached = $false
 
   Write-Host "Restarting JAI API and web gateway with the selected model configuration..." -ForegroundColor Cyan
   & docker compose @composeRuntimeArgs --profile ai up -d api web ollama
@@ -102,5 +105,12 @@ try {
   Write-Host "Local AI runtime setup completed." -ForegroundColor Green
   Write-Host "Check model availability in the JAI AI Assistant page."
 } finally {
+  if ($downloadNetworkAttached) {
+    Write-Warning "Model provisioning did not finish cleanly. Removing temporary Internet access from Ollama."
+    & docker compose @composeRuntimeArgs --profile ai up -d --force-recreate ollama
+    if ($LASTEXITCODE -ne 0) {
+      Write-Warning "Could not detach the temporary Ollama download network. Inspect Docker networking before using JAI AI features."
+    }
+  }
   Pop-Location
 }
