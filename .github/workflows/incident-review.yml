@@ -5,13 +5,18 @@ on:
     types: [opened, reopened, edited]
 
 permissions:
-  contents: write
   issues: write
-  pull-requests: write
 
 jobs:
+  skip_unrelated_events:
+    if: github.event_name != 'issues' || !startsWith(github.event.issue.title, 'JAI Bootstrap Incident -') || github.event.issue.state != 'open'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip unrelated events
+        run: echo "No open JAI Bootstrap Incident issue; no incident review is required."
+
   review:
-    if: github.event.issue.state == 'open' && startsWith(github.event.issue.title, 'JAI Bootstrap Incident -')
+    if: github.event_name == 'issues' && github.event.issue.state == 'open' && startsWith(github.event.issue.title, 'JAI Bootstrap Incident -')
     runs-on: ubuntu-latest
     steps:
       - name: Rewrite incident log into a resolution checklist
