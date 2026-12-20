@@ -88,42 +88,48 @@ BEGIN;
 
 INSERT INTO organizations (name, slug)
 VALUES ('RLS Test One', 'rls-test-one')
-RETURNING id AS rls_org_one \gset
+ON CONFLICT (slug) DO NOTHING;
 
 INSERT INTO organizations (name, slug)
 VALUES ('RLS Test Two', 'rls-test-two')
-RETURNING id AS rls_org_two \gset
+ON CONFLICT (slug) DO NOTHING;
 
 INSERT INTO customers (organization_id, customer_code, full_name)
-VALUES
-    (:'rls_org_one', 'RLS-ONE', 'RLS Tenant One'),
-    (:'rls_org_two', 'RLS-TWO', 'RLS Tenant Two');
+SELECT id, 'RLS-ONE', 'RLS Tenant One'
+FROM organizations WHERE slug = 'rls-test-one'
+ON CONFLICT (organization_id, customer_code) DO NOTHING;
+
+INSERT INTO customers (organization_id, customer_code, full_name)
+SELECT id, 'RLS-TWO', 'RLS Tenant Two'
+FROM organizations WHERE slug = 'rls-test-two'
+ON CONFLICT (organization_id, customer_code) DO NOTHING;
 
 SET LOCAL ROLE jai_app;
-SELECT set_config('jai.organization_id', '', true);
 
 DO $$
-DECLARE visible_count INTEGER;
+DECLARE
+    org_one UUID;
+    org_two UUID;
+    visible_count INTEGER;
 BEGIN
+    SELECT id INTO org_one FROM organizations WHERE slug = 'rls-test-one';
+    SELECT id INTO org_two FROM organizations WHERE slug = 'rls-test-two';
+
+    PERFORM set_config('jai.organization_id', '', true);
     SELECT count(*) INTO visible_count FROM customers;
     IF visible_count <> 0 THEN
         RAISE EXCEPTION 'tenant rows are visible without tenant context';
     END IF;
-END;
-$$;
 
-SELECT set_config('jai.organization_id', :'rls_org_one', true);
-
-DO $$
-DECLARE visible_count INTEGER;
-BEGIN
+    PERFORM set_config('jai.organization_id', org_one::text, true);
     SELECT count(*) INTO visible_count FROM customers;
     IF visible_count <> 1 THEN
         RAISE EXCEPTION 'application role can see rows outside its selected tenant';
     END IF;
+
     BEGIN
         INSERT INTO customers (organization_id, customer_code, full_name)
-        VALUES (:'rls_org_two', 'RLS-CROSS-WRITE', 'Must Be Rejected');
+        VALUES (org_two, 'RLS-CROSS-WRITE', 'Must Be Rejected');
         RAISE EXCEPTION 'cross-tenant insert unexpectedly succeeded';
     EXCEPTION WHEN insufficient_privilege THEN
         NULL;
