@@ -1,0 +1,42 @@
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'sale_items'
+          AND column_name = 'organization_id'
+          AND is_nullable = 'NO'
+    ) THEN
+        RAISE EXCEPTION 'sale_items.organization_id is missing or nullable';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public'
+          AND table_name = 'loyalty_program_settings'
+    ) THEN
+        RAISE EXCEPTION 'loyalty_program_settings table is missing';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_trigger
+        WHERE tgname = 'trg_jai_default_loyalty_program'
+          AND NOT tgisinternal
+    ) THEN
+        RAISE EXCEPTION 'default loyalty program trigger is missing';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_extension WHERE extname = 'vector'
+    ) THEN
+        RAISE EXCEPTION 'pgvector extension is not installed';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'fk_sales_location_tenant'
+    ) THEN
+        RAISE EXCEPTION 'tenant-safe sales/location foreign key is missing';
+    END IF;
+END;
+$$;
