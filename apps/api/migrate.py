@@ -168,14 +168,34 @@ def main() -> None:
             conn.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(ai_role))
             conn.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {}").format(ai_role))
             conn.execute(
-                sql.SQL(
-                    "GRANT SELECT ON TABLE public.locations, public.customers, public.products, "
-                    "public.sales, public.sale_items, public.loyalty_accounts, "
-                    "public.knowledge_documents, public.knowledge_chunks TO {}"
-                ).format(ai_role)
+                sql.SQL("GRANT SELECT (id, code, name) ON TABLE public.locations TO {}").format(ai_role)
             )
             conn.execute(
-                sql.SQL("GRANT INSERT ON TABLE public.audit_events TO {}").format(ai_role)
+                sql.SQL("GRANT SELECT (id, customer_code, full_name) ON TABLE public.customers TO {}").format(ai_role)
+            )
+            conn.execute(
+                sql.SQL("GRANT SELECT (id, sku, name) ON TABLE public.products TO {}").format(ai_role)
+            )
+            conn.execute(
+                sql.SQL("GRANT SELECT (id, location_id, sale_at, net_amount, currency) ON TABLE public.sales TO {}").format(ai_role)
+            )
+            conn.execute(
+                sql.SQL("GRANT SELECT (sale_id, product_id, quantity, line_total) ON TABLE public.sale_items TO {}").format(ai_role)
+            )
+            conn.execute(
+                sql.SQL("GRANT SELECT (customer_id, tier, points_balance) ON TABLE public.loyalty_accounts TO {}").format(ai_role)
+            )
+            conn.execute(
+                sql.SQL("GRANT SELECT (id, title) ON TABLE public.knowledge_documents TO {}").format(ai_role)
+            )
+            conn.execute(
+                sql.SQL("GRANT SELECT (document_id, chunk_index, content, embedding) ON TABLE public.knowledge_chunks TO {}").format(ai_role)
+            )
+            conn.execute(
+                sql.SQL(
+                    "GRANT INSERT (organization_id, actor_user_id, action, resource_type, "
+                    "resource_id, outcome, metadata) ON TABLE public.audit_events TO {}"
+                ).format(ai_role)
             )
             conn.execute(sql.SQL("REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {}").format(ai_role))
             conn.execute(
