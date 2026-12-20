@@ -384,6 +384,66 @@ def create_organization(
     return {"id": str(org_id), "name": payload.name, "slug": payload.slug, "status": "active"}
 
 
+class ProductCreate(BaseModel):
+    sku: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+    category: str | None = Field(default=None, max_length=100)
+
+
+@app.post("/api/v1/products", status_code=201, tags=["products"])
+def create_product(
+    payload: ProductCreate,
+    context: Annotated[dict, Depends(require_roles("owner", "admin", "manager"))],
+) -> dict:
+    with db_connect() as conn:
+        row = conn.execute(
+            """INSERT INTO products (organization_id, sku, name, category)
+               VALUES (%s, %s, %s, %s)
+               RETURNING id, sku, name, category, active, created_at""",
+            (context["id"], payload.sku.strip(), payload.name.strip(), payload.category),
+        ).fetchone()
+        conn.execute(
+            """INSERT INTO audit_events
+               (organization_id, actor_user_id, action, resource_type, resource_id)
+               VALUES (%s, %s, 'product.create', 'product', %s)""",
+            (context["id"], context["user"]["id"], str(row[0])),
+        )
+    return {
+        "id": str(row[0]), "sku": row[1], "name": row[2],
+        "category": row[3], "active": row[4], "created_at": row[5].isoformat(),
+    }
+
+
+@app.get("/api/v1/products", tags=["products"])
+def list_products(
+    context: Annotated[dict, Depends(get_tenant_context)],
+    limit: int = 50,
+    offset: int = 0,
+    active_only: bool = True,
+) -> dict:
+    if not 1 <= limit <= 200 or offset < 0:
+        raise HTTPException(status_code=400, detail="Invalid pagination")
+    with db_connect() as conn:
+        total = conn.execute(
+            """SELECT count(*) FROM products
+               WHERE organization_id = %s AND (%s = FALSE OR active = TRUE)""",
+            (context["id"], active_only),
+        ).fetchone()[0]
+        rows = conn.execute(
+            """SELECT id, sku, name, category, active, created_at FROM products
+               WHERE organization_id = %s AND (%s = FALSE OR active = TRUE)
+               ORDER BY created_at DESC LIMIT %s OFFSET %s""",
+            (context["id"], active_only, limit, offset),
+        ).fetchall()
+    return {
+        "total": total,
+        "items": [{
+            "id": str(row[0]), "sku": row[1], "name": row[2],
+            "category": row[3], "active": row[4], "created_at": row[5].isoformat(),
+        } for row in rows],
+    }
+
+
 class SaleItemInput(BaseModel):
     product_id: UUID
     quantity: Decimal = Field(gt=0, max_digits=12, decimal_places=3)
