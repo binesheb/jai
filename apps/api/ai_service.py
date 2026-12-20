@@ -331,7 +331,10 @@ def _execute_tool(
                 "points_balance": int(row[3] or 0),
             }
     elif name == "get_top_products":
-        limit = int(arguments.get("limit", 5))
+        try:
+            limit = int(arguments.get("limit", 5))
+        except (TypeError, ValueError) as exc:
+            raise AIServiceError("Product result limit must be an integer.") from exc
         if limit < 1 or limit > 10:
             raise AIServiceError("Product result limit must be between 1 and 10.")
         rows = conn.execute(
@@ -455,7 +458,9 @@ def run_chat(
             }
         )
         for call in tool_calls:
-            function = call.get("function", {})
+            function = call.get("function") or {}
+            if not isinstance(function, dict):
+                raise AIServiceError("The local model returned an invalid tool call.")
             name = str(function.get("name", ""))
             arguments = function.get("arguments") or {}
             if isinstance(arguments, str):
