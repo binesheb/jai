@@ -57,13 +57,13 @@ def main() -> None:
             ).fetchone()
             if role_exists:
                 conn.execute(
-                    sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD {}").format(
+                    sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT").format(
                         sql.Identifier(APP_USER), sql.Literal(APP_PASSWORD)
                     )
                 )
             else:
                 conn.execute(
-                    sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
+                    sql.SQL("CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT").format(
                         sql.Identifier(APP_USER), sql.Literal(APP_PASSWORD)
                     )
                 )
