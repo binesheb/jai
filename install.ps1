@@ -442,10 +442,12 @@ function Ensure-Compose-Env {
 
   $required = [ordered]@{
     JAI_VERSION = "0.1.0"
-    JAI_API_PORT = "8000"
+    JAI_WEB_PORT = "8080"
     JAI_POSTGRES_DB = "jai"
-    JAI_POSTGRES_USER = "jai"
+    JAI_POSTGRES_USER = "jai_admin"
     JAI_POSTGRES_PASSWORD = (New-JAISecret)
+    JAI_APP_DB_USER = "jai_app"
+    JAI_APP_DB_PASSWORD = (New-JAISecret)
     JAI_JWT_SECRET = (New-JAISecret)
     JAI_BOOTSTRAP_TOKEN = (New-JAISecret)
     JAI_ACCESS_TOKEN_MINUTES = "30"
@@ -454,8 +456,8 @@ function Ensure-Compose-Env {
   $changedKeys = @()
   foreach ($key in $required.Keys) {
     $current = [string]$values[$key]
-    $placeholder = [string]::IsNullOrWhiteSpace($current) -or $current -match '^(?i)(change.?me|replace.?with|your.?secret)$'
-    if ($key -in @("JAI_POSTGRES_PASSWORD", "JAI_JWT_SECRET", "JAI_BOOTSTRAP_TOKEN")) {
+    $placeholder = [string]::IsNullOrWhiteSpace($current) -or $current -match '^(?i)(change.?me|replace.?with|your.?secret)'
+    if ($key -in @("JAI_POSTGRES_PASSWORD", "JAI_APP_DB_PASSWORD", "JAI_JWT_SECRET", "JAI_BOOTSTRAP_TOKEN")) {
       $placeholder = $placeholder -or $current.Length -lt 32
     }
     if (-not $values.ContainsKey($key) -or $placeholder) {
@@ -488,6 +490,9 @@ function Ensure-Compose-Env {
   }
 
   $output | Set-Content -LiteralPath $envFile -Encoding UTF8
+  $currentIdentity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+  & icacls.exe $envFile /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" "${currentIdentity}:(F)" | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Could not restrict access to the JAI .env secrets file." }
   if ($changedKeys.Count -gt 0) {
     Log ("Updated missing or invalid local deployment settings: " + ($changedKeys -join ", "))
   } else {
@@ -879,7 +884,7 @@ try {
 
   Run-Command "docker compose config" {
     Push-Location $RepoDir
-    try { docker compose config } finally { Pop-Location }
+    try { docker compose config --quiet } finally { Pop-Location }
   }
 
   # Capture registry/network diagnostics before image pulls. Docker Compose's
@@ -991,7 +996,7 @@ try {
     $healthy = $false
     while ((Get-Date) -lt $healthDeadline) {
       $states = @()
-      foreach ($container in @("repo-postgres-1","repo-redis-1")) {
+      foreach ($container in @("repo-postgres-1","repo-redis-1","repo-api-1","repo-web-1")) {
         try {
           $inspectJson = & docker inspect --format "{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}no-health{{end}}" $container 2>&1
           $stateText = ($inspectJson | Select-Object -First 1).ToString()
@@ -1001,16 +1006,18 @@ try {
         }
       }
       Log "SERVICE HEALTH POLL :: $($states -join '; ')"
-      $healthy = ($states.Count -eq 2 -and
+      $healthy = ($states.Count -eq 4 -and
         $states[0] -match "=$([regex]::Escape('running'))\|healthy$" -and
-        $states[1] -match "=$([regex]::Escape('running'))\|healthy$")
+        $states[1] -match "=$([regex]::Escape('running'))\|healthy$" -and
+        $states[2] -match "=$([regex]::Escape('running'))\|healthy$" -and
+        $states[3] -match "=$([regex]::Escape('running'))\|healthy$")
       if ($healthy) { break }
       Start-Sleep -Seconds 5
     }
     if (-not $healthy) {
       throw "JAI services did not reach healthy state within 180 seconds."
     }
-    Log "JAI service health gate PASSED: postgres and redis are healthy."
+    Log "JAI service health gate PASSED: Web UI, API, postgres and redis are healthy."
   } catch {
     Log "JAI service health gate failed after docker compose startup. Collecting Docker volume/container diagnostics before recovery." "ERROR"
     try {

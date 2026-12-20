@@ -5,26 +5,81 @@ $Repo = Join-Path $Root "repo"
 $LogDir = Join-Path $Root "logs"
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $Log = Join-Path $LogDir ("health-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".log")
-function Log([string]$m,[string]$l="INFO"){ "$(Get-Date -Format o) [$l] $m" | Tee-Object -FilePath $Log -Append }
-$failed=$false
-function Check([string]$name,[scriptblock]$action){
-  try {
-    & $action 2>&1 | ForEach-Object { Log "$name :: $($_.ToString())" }
-    if($LASTEXITCODE -and $LASTEXITCODE -ne 0){ throw "Exit code $LASTEXITCODE" }
-    Log "${name}: OK"
-  } catch { Log ("{0}: FAIL :: {1}" -f $name, $_.Exception.Message) "ERROR"; $script:failed=$true }
+
+function Log([string]$Message, [string]$Level = "INFO") {
+  "$(Get-Date -Format o) [$Level] $Message" | Tee-Object -FilePath $Log -Append
 }
+
+$script:Failed = $false
+
+function Check([string]$Name, [scriptblock]$Action) {
+  try {
+    & $Action 2>&1 | ForEach-Object { Log "$Name :: $($_.ToString())" }
+    if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
+      throw "Exit code $LASTEXITCODE"
+    }
+    Log ("{0}: OK" -f $Name)
+  } catch {
+    Log ("{0}: FAIL :: {1}" -f $Name, $_.Exception.Message) "ERROR"
+    $script:Failed = $true
+  }
+}
+
 Log "JAI health check started."
-$env:Path = "$([Environment]::GetEnvironmentVariable("Path","Machine"));$([Environment]::GetEnvironmentVariable("Path","User"))"
+$machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+$env:Path = "$machinePath;$userPath"
+
 Check "Git" { git --version }
 Check "WSL" { wsl --status }
 Check "Docker" { docker version }
 Check "Docker Compose" { docker compose version }
-if(Test-Path (Join-Path $Repo "docker-compose.yml")){
+
+if (Test-Path (Join-Path $Repo "docker-compose.yml")) {
   Push-Location $Repo
-  try { Check "Compose config" { docker compose config }; Check "Services" { docker compose ps } }
-  finally { Pop-Location }
+  try {
+    Check "Compose config" { docker compose config --quiet }
+    Check "Services" { docker compose ps }
+
+    $webPort = 8080
+    $envFile = Join-Path $Repo ".env"
+    if (Test-Path -LiteralPath $envFile) {
+      $settings = Get-Content -LiteralPath $envFile
+      $webSetting = $settings | Where-Object { $_.StartsWith("JAI_WEB_PORT=") } | Select-Object -First 1
+      if ($webSetting) {
+        $parsedPort = 0
+        $value = ($webSetting -split "=", 2)[1]
+        if ([int]::TryParse($value, [ref]$parsedPort) -and $parsedPort -gt 0 -and $parsedPort -le 65535) {
+          $webPort = $parsedPort
+        }
+      }
+    }
+
+    Check "JAI API readiness via private gateway" {
+      $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$webPort/health/ready" -TimeoutSec 10
+      if ($response.StatusCode -ne 200) {
+        throw "API readiness returned HTTP $($response.StatusCode)"
+      }
+      "HTTP $($response.StatusCode)"
+    }
+
+    Check "JAI Web workspace" {
+      $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$webPort/" -TimeoutSec 10
+      if ($response.StatusCode -ne 200) {
+        throw "Web workspace returned HTTP $($response.StatusCode)"
+      }
+      "HTTP $($response.StatusCode)"
+    }
+  } finally {
+    Pop-Location
+  }
 }
-if($failed){ Log "JAI health check FAILED." "ERROR"; Write-Host "JAI health check FAILED. Log: $Log" -ForegroundColor Red; exit 1 }
+
+if ($script:Failed) {
+  Log "JAI health check FAILED." "ERROR"
+  Write-Host "JAI health check FAILED. Log: $Log" -ForegroundColor Red
+  exit 1
+}
+
 Log "JAI health check PASSED."
 Write-Host "JAI health check PASSED. Log: $Log" -ForegroundColor Green
