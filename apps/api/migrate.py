@@ -14,6 +14,8 @@ ADMIN_USER = os.getenv("JAI_POSTGRES_USER", "")
 ADMIN_PASSWORD = os.getenv("JAI_POSTGRES_PASSWORD", "")
 APP_USER = os.getenv("JAI_APP_DB_USER", "jai_app")
 APP_PASSWORD = os.getenv("JAI_APP_DB_PASSWORD", "")
+AI_USER = os.getenv("JAI_AI_DB_USER", "jai_ai")
+AI_PASSWORD = os.getenv("JAI_AI_DB_PASSWORD", "")
 MIGRATIONS_DIR = Path(os.getenv("JAI_MIGRATIONS_DIR", "/migrations"))
 
 
@@ -24,6 +26,10 @@ def main() -> None:
         raise RuntimeError("A separate application database role and password are required")
     if len(APP_PASSWORD) < 32:
         raise RuntimeError("Application database password must contain at least 32 characters")
+    if not AI_USER or not AI_PASSWORD or AI_USER in {ADMIN_USER, APP_USER}:
+        raise RuntimeError("A separate AI read-only database role and password are required")
+    if len(AI_PASSWORD) < 32:
+        raise RuntimeError("AI database password must contain at least 32 characters")
 
     files = sorted(MIGRATIONS_DIR.glob("[0-9]*.sql"))
     if not files:
@@ -68,6 +74,23 @@ def main() -> None:
                     )
                 )
 
+            ai_role_exists = conn.execute(
+                "SELECT 1 FROM pg_roles WHERE rolname = %s",
+                (AI_USER,),
+            ).fetchone()
+            if ai_role_exists:
+                conn.execute(
+                    sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT").format(
+                        sql.Identifier(AI_USER), sql.Literal(AI_PASSWORD)
+                    )
+                )
+            else:
+                conn.execute(
+                    sql.SQL("CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT").format(
+                        sql.Identifier(AI_USER), sql.Literal(AI_PASSWORD)
+                    )
+                )
+
             for path in files:
                 version = path.name.split("_", 1)[0]
                 content = path.read_text(encoding="utf-8")
@@ -98,6 +121,7 @@ def main() -> None:
                 print(f"[OK] {path.name}")
 
             app_role = sql.Identifier(APP_USER)
+            ai_role = sql.Identifier(AI_USER)
             admin_role = sql.Identifier(ADMIN_USER)
             db_identifier = sql.Identifier(DB_NAME)
             conn.execute(
@@ -134,7 +158,31 @@ def main() -> None:
                     "GRANT USAGE, SELECT ON SEQUENCES TO {}"
                 ).format(admin_role, app_role)
             )
+
+            # AI queries run through a distinct non-owner role. It can read
+            # tenant-protected tables and append audit events, but cannot mutate
+            # business records, access migration history, or inherit app/admin.
+            conn.execute(sql.SQL("REVOKE {} FROM {}").format(admin_role, ai_role))
+            conn.execute(sql.SQL("REVOKE {} FROM {}").format(app_role, ai_role))
+            conn.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(db_identifier, ai_role))
+            conn.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(ai_role))
+            conn.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {}").format(ai_role))
+            conn.execute(sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA public TO {}").format(ai_role))
+            conn.execute(
+                sql.SQL("GRANT INSERT ON TABLE public.audit_events TO {}").format(ai_role)
+            )
+            conn.execute(
+                sql.SQL("REVOKE ALL ON TABLE public.jai_schema_migrations FROM {}").format(ai_role)
+            )
+            conn.execute(sql.SQL("REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {}").format(ai_role))
+            conn.execute(
+                sql.SQL(
+                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
+                    "GRANT SELECT ON TABLES TO {}"
+                ).format(admin_role, ai_role)
+            )
             print(f"[OK] Application role {APP_USER} has least-privilege DML access.")
+            print(f"[OK] AI role {AI_USER} has tenant-scoped read access and audit-only inserts.")
         finally:
             conn.execute("SELECT pg_advisory_unlock(741258963, 1)")
 
