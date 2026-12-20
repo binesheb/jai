@@ -36,6 +36,8 @@ For high-security or enterprise customers.
 
 PostgreSQL Row Level Security is enabled for tenant-owned business tables, including locations, customers, products, sales, sale items, loyalty records, audit events and knowledge records. Each tenant-scoped API transaction sets the organization context with transaction-local scope. Missing context exposes no tenant rows. RLS is an additional control and does not replace application authorization.
 
+The API establishes tenant context only after validating the authenticated user's organization membership. The transaction-local setting prevents accidental unscoped reads/writes; it is not a trust boundary against a fully compromised API process that holds the shared application database credential. Customers requiring isolation against that threat should use a dedicated database or dedicated JAI instance.
+
 ## AI isolation
 
 AI retrieval is tenant-scoped. A knowledge search can retrieve only documents the authenticated identity is authorized to access. Embeddings retain the ownership metadata of their source documents.
