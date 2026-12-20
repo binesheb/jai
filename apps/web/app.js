@@ -124,6 +124,7 @@ $("#main-nav").addEventListener("click", async (event) => {
 
 const pageTitles = {
   dashboard: ["BUSINESS INTELLIGENCE", "Overview"],
+  locations: ["BUSINESS LOCATIONS", "Locations"],
   customers: ["CUSTOMER RELATIONSHIPS", "Customers"],
   products: ["CATALOG MANAGEMENT", "Products"],
   sales: ["REVENUE & PERFORMANCE", "Sales"],
@@ -137,6 +138,7 @@ async function renderPage(page) {
   notify(appMessage, "");
   try {
     if (page === "dashboard") await renderDashboard();
+    if (page === "locations") await renderLocations();
     if (page === "customers") await renderCustomers();
     if (page === "products") await renderProducts();
     if (page === "sales") await renderSales();
@@ -167,6 +169,26 @@ async function renderDashboard() {
 
 function salesTable(items) {
   return `<div class="table-wrap"><table><thead><tr><th>Reference</th><th>Date</th><th>Gross</th><th>Discount</th><th>Net amount</th></tr></thead><tbody>${items.map((item) => `<tr><td>${escapeHtml(item.external_sale_id)}</td><td>${escapeHtml(new Date(item.sale_at).toLocaleString())}</td><td>₹${Number(item.gross_amount).toLocaleString("en-IN")}</td><td>₹${Number(item.discount_amount).toLocaleString("en-IN")}</td><td><strong>₹${Number(item.net_amount).toLocaleString("en-IN")}</strong></td></tr>`).join("")}</tbody></table></div>`;
+}
+
+async function renderLocations() {
+  const data = await api("/api/v1/locations");
+  $("#page-content").innerHTML = `
+    <div class="page-head"><div><h2>Business locations</h2><div class="subtle">Manage showrooms, branches and operating sites for this workspace.</div></div></div>
+    <div class="panel inline-form"><h3>Add location</h3>
+      <form id="location-form" class="form-grid">
+        <label>Location name<input name="name" placeholder="e.g. Central showroom" required></label>
+        <label>Location code<input name="code" placeholder="e.g. MAIN" required></label>
+        <button class="primary" type="submit">Add location</button>
+      </form>
+    </div>
+    <div class="panel"><h3>Locations</h3>${data.length ? `<div class="table-wrap"><table><thead><tr><th>Location code</th><th>Location</th><th>Status</th></tr></thead><tbody>${data.map((x) => `<tr><td>${escapeHtml(x.code)}</td><td><strong>${escapeHtml(x.name)}</strong></td><td><span class="pill">${escapeHtml(x.status)}</span></td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">No locations configured.</div>'}</div>`;
+  $("#location-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+    try { await api("/api/v1/locations", {method:"POST",body:values}); await renderLocations(); notify(appMessage,"Location added."); }
+    catch (error) { notify(appMessage,error.message,true); }
+  });
 }
 
 async function renderCustomers() {
