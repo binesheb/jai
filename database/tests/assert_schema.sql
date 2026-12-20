@@ -95,7 +95,7 @@ END;
 $;
 
 
-DO $$
+DO $
 DECLARE
     tenant_table TEXT;
 BEGIN
