@@ -1,6 +1,8 @@
 name: JAI Incident Review
 
 on:
+  push:
+    branches: [main]
   issues:
     types: [opened, reopened, edited]
 
