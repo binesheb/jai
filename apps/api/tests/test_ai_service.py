@@ -224,11 +224,13 @@ def test_location_sales_returns_separate_currency_totals():
     assert [item["currency"] for item in result["sales_by_currency"]] == ["EUR", "INR"]
 
 
-def test_top_products_preserves_currency_per_product():
+def test_top_products_preserves_currency_and_ranks_each_currency_separately():
     class ProductConnection(FakeConnection):
         def execute(self, sql, params=None):
             self.statements.append((sql, params))
             if "FROM sale_items si" in sql:
+                assert "PARTITION BY currency" in sql
+                assert "WHERE currency_rank <= %s" in sql
                 return FakeCursor(rows=[
                     ("SKU-1", "Product 1", "EUR", 1, 50),
                     ("SKU-1", "Product 1", "INR", 2, 1250),
