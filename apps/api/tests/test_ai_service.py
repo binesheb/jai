@@ -242,3 +242,64 @@ def test_top_products_preserves_currency_and_ranks_each_currency_separately():
     assert [(item["currency"], item["net_sales"]) for item in result["products"]] == [
         ("EUR", 50.0), ("INR", 1250.0)
     ]
+
+
+
+def test_run_chat_enforces_a_total_tool_call_budget(monkeypatch):
+    monkeypatch.setattr(ai_service, "CHAT_MODEL", "qwen3:8b")
+    monkeypatch.setattr(
+        ai_service,
+        "get_runtime_status",
+        lambda: {"runtime_available": True, "chat_model_available": True},
+    )
+    monkeypatch.setattr(ai_service, "search_knowledge", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(
+        ai_service,
+        "_ollama_request",
+        lambda *_args, **_kwargs: {
+            "message": {
+                "tool_calls": [
+                    {"function": {"name": "get_sales_summary", "arguments": {}}}
+                    for _ in range(ai_service.MAX_TOOL_CALLS + 1)
+                ]
+            }
+        },
+    )
+    with pytest.raises(ai_service.AIServiceError, match="tool-call limit"):
+        ai_service.run_chat(None, uuid4(), uuid4(), "Summarize sales")
+
+
+def test_run_chat_rejects_invalid_tool_call_shapes(monkeypatch):
+    monkeypatch.setattr(ai_service, "CHAT_MODEL", "qwen3:8b")
+    monkeypatch.setattr(
+        ai_service,
+        "get_runtime_status",
+        lambda: {"runtime_available": True, "chat_model_available": True},
+    )
+    monkeypatch.setattr(ai_service, "search_knowledge", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(
+        ai_service,
+        "_ollama_request",
+        lambda *_args, **_kwargs: {"message": {"tool_calls": ["not-an-object"]}},
+    )
+    with pytest.raises(ai_service.AIServiceError, match="invalid tool call"):
+        ai_service.run_chat(None, uuid4(), uuid4(), "Summarize sales")
+
+
+def test_run_chat_rejects_oversized_model_answers(monkeypatch):
+    monkeypatch.setattr(ai_service, "CHAT_MODEL", "qwen3:8b")
+    monkeypatch.setattr(
+        ai_service,
+        "get_runtime_status",
+        lambda: {"runtime_available": True, "chat_model_available": True},
+    )
+    monkeypatch.setattr(ai_service, "search_knowledge", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(
+        ai_service,
+        "_ollama_request",
+        lambda *_args, **_kwargs: {
+            "message": {"content": "x" * (ai_service.MAX_AI_ANSWER_CHARS + 1)}
+        },
+    )
+    with pytest.raises(ai_service.AIServiceError, match="response exceeded"):
+        ai_service.run_chat(None, uuid4(), uuid4(), "Summarize sales")
