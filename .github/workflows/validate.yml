@@ -76,7 +76,7 @@ jobs:
             docker compose logs --no-color --tail 200 web
             exit 1
           fi
-          docker compose exec -T web sh -c "curl -fsS http://127.0.0.1:8080/ | grep -q 'JAI'"
+          docker compose exec -T web sh -c "curl -fsS http://127.0.0.1:8080/ -o /tmp/index.html && grep -q 'JAI' /tmp/index.html"
           docker compose exec -T web curl -fsS http://127.0.0.1:8080/app.js -o /dev/null
           docker compose down -v
 
