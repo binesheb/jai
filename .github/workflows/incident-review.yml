@@ -6,22 +6,31 @@ on:
   issues:
     types: [opened, reopened, edited]
 
-permissions:
-  issues: write
+permissions: {}
 
 jobs:
-  incident:
+  skip_non_issue_events:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
-      - name: Skip non-issue events
-        if: github.event_name != 'issues'
-        run: echo "Non-issue event; incident review skipped."
+      - name: Skip push event
+        run: echo "Main push; issue-only incident automation skipped."
 
-      - name: Skip unrelated issues
-        if: github.event_name == 'issues' && (github.event.issue.state != 'open' || !startsWith(github.event.issue.title, 'JAI Bootstrap Incident -'))
-        run: echo "Issue is not an open JAI Bootstrap Incident; incident review skipped."
+  skip_unrelated_issues:
+    if: github.event_name == 'issues' && (github.event.issue.state != 'open' || !startsWith(github.event.issue.title, 'JAI Bootstrap Incident -'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip unrelated issue
+        run: echo "Issue is not an open JAI Bootstrap Incident."
 
+  review:
+    if: github.event_name == 'issues' && github.event.issue.state == 'open' && startsWith(github.event.issue.title, 'JAI Bootstrap Incident -')
+    permissions:
+      issues: write
+    runs-on: ubuntu-latest
+    steps:
       - name: Rewrite incident log into a resolution checklist
+        if: github.event_name == 'issues' && github.event.issue.state == 'open' && startsWith(github.event.issue.title, 'JAI Bootstrap Incident -')
         if: github.event_name == 'issues' && github.event.issue.state == 'open' && startsWith(github.event.issue.title, 'JAI Bootstrap Incident -')
         env:
           GH_TOKEN: ${{ github.token }}
