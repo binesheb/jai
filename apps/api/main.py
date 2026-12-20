@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from decimal import Decimal, ROUND_DOWN
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 import jwt
