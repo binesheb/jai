@@ -53,7 +53,7 @@ AI business tools are typed application functions. The LLM never receives direct
 
 A one-shot migration service waits for PostgreSQL readiness, acquires a database advisory lock, applies unapplied numbered SQL files in order, and records their SHA-256 checksums. The API starts only after the migration service exits successfully.
 
-The migration administrator credentials are isolated to this one-shot service. The API connects with a separate restricted application role.
+The migration administrator credentials are isolated to this one-shot service. The API uses a restricted application role for business operations and a separate `jai_ai` role for AI retrieval/tool queries. The AI role has table-scoped SELECT access and audit-only INSERT permission.
 
 
 PostgreSQL is the transactional system of record. pgvector provides initial semantic retrieval. Redis handles queues, caching and short-lived state. Large documents, exports and backups use object storage.
