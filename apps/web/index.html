@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>JAI — Business Intelligence</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="auth-view" class="auth-shell">
+    <div class="brand-panel">
+      <div class="brand-mark">J</div>
+      <div class="eyebrow">PRIVATE AI BUSINESS PLATFORM</div>
+      <h1>Clarity for every part of your business.</h1>
+      <p>One secure workspace for customers, products, sales and business intelligence — hosted in your environment.</p>
+      <div class="brand-foot">LOCAL-FIRST · TENANT-ISOLATED · AUDIT-READY</div>
+    </div>
+    <div class="auth-panel">
+      <div class="auth-tabs">
+        <button class="tab active" data-auth-tab="login">Sign in</button>
+        <button class="tab" data-auth-tab="setup">First-time setup</button>
+      </div>
+      <section id="login-panel">
+        <div class="eyebrow">WELCOME BACK</div>
+        <h2>Sign in to JAI</h2>
+        <p class="muted">Use your organization account to continue.</p>
+        <form id="login-form" class="stack">
+          <label>Email address<input name="email" type="email" autocomplete="username" required></label>
+          <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="primary" type="submit">Sign in <span>→</span></button>
+        </form>
+      </section>
+      <section id="setup-panel" hidden>
+        <div class="eyebrow">INITIAL CONFIGURATION</div>
+        <h2>Create your workspace</h2>
+        <p class="muted">This one-time setup creates the first organization, administrator and location.</p>
+        <form id="setup-form" class="stack">
+          <label>Bootstrap token<input name="bootstrap_token" type="password" required minlength="24" autocomplete="off"></label>
+          <div class="two-col">
+            <label>Organization name<input name="organization_name" placeholder="e.g. Acme Retail Group" required></label>
+            <label>Workspace ID<input name="organization_slug" placeholder="acme-retail" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required></label>
+          </div>
+          <label>Administrator name<input name="admin_name" placeholder="Full name" required></label>
+          <label>Administrator email<input name="admin_email" type="email" required></label>
+          <label>Administrator password<input name="admin_password" type="password" minlength="12" autocomplete="new-password" required></label>
+          <div class="two-col">
+            <label>First location<input name="first_location_name" placeholder="Main showroom" required></label>
+            <label>Location code<input name="first_location_code" placeholder="MAIN" required></label>
+          </div>
+          <button class="primary" type="submit">Create workspace <span>→</span></button>
+        </form>
+      </section>
+      <p id="auth-message" class="message" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <div id="app-view" class="app-shell" hidden>
+    <aside class="sidebar">
+      <div class="side-brand"><div class="brand-mark small">J</div><div><strong>JAI</strong><small>BUSINESS PLATFORM</small></div></div>
+      <div class="workspace-label">WORKSPACE</div>
+      <select id="organization-select" aria-label="Select organization"></select>
+      <nav id="main-nav">
+        <button class="nav-item active" data-page="dashboard">◫ <span>Overview</span></button>
+        <button class="nav-item" data-page="customers">◎ <span>Customers</span></button>
+        <button class="nav-item" data-page="products">▦ <span>Products</span></button>
+        <button class="nav-item" data-page="sales">↗ <span>Sales</span></button>
+        <button class="nav-item" data-page="loyalty">✧ <span>Loyalty</span></button>
+      </nav>
+      <div class="side-bottom">
+        <div class="secure-note"><span class="secure-dot"></span> Private environment</div>
+        <button id="logout-button" class="logout">↪ <span>Sign out</span></button>
+      </div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar">
+        <div><div class="eyebrow" id="page-eyebrow">BUSINESS INTELLIGENCE</div><h1 id="page-title">Overview</h1></div>
+        <div class="user-chip"><div class="avatar" id="user-avatar">J</div><div><strong id="user-name">Administrator</strong><small id="user-email"></small></div></div>
+      </header>
+      <div id="page-content" class="content"></div>
+      <p id="app-message" class="message" role="status" aria-live="polite"></p>
+    </main>
+  </div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
