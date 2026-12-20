@@ -456,7 +456,7 @@ function Ensure-Compose-Env {
   $changedKeys = @()
   foreach ($key in $required.Keys) {
     $current = [string]$values[$key]
-    $placeholder = [string]::IsNullOrWhiteSpace($current) -or $current -match '^(?i)(change.?me|replace.?with|your.?secret)$'
+    $placeholder = [string]::IsNullOrWhiteSpace($current) -or $current -match '^(?i)(change.?me|replace.?with|your.?secret)'
     if ($key -in @("JAI_POSTGRES_PASSWORD", "JAI_APP_DB_PASSWORD", "JAI_JWT_SECRET", "JAI_BOOTSTRAP_TOKEN")) {
       $placeholder = $placeholder -or $current.Length -lt 32
     }
