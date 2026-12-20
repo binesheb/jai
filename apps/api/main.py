@@ -249,6 +249,29 @@ def who_am_i(user: Annotated[dict, Depends(get_current_user)]) -> dict:
     return user
 
 
+@app.get("/api/v1/organizations", tags=["organizations"])
+def list_organizations(user: Annotated[dict, Depends(get_current_user)]) -> list[dict]:
+    with db_connect() as conn:
+        if user["is_superadmin"]:
+            rows = conn.execute(
+                """SELECT id, name, slug, status FROM organizations
+                   ORDER BY name"""
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """SELECT o.id, o.name, o.slug, o.status
+                   FROM organizations o
+                   JOIN organization_memberships m ON m.organization_id = o.id
+                   WHERE m.user_id = %s AND o.status = 'active'
+                   ORDER BY o.name""",
+                (user["id"],),
+            ).fetchall()
+    return [
+        {"id": str(row[0]), "name": row[1], "slug": row[2], "status": row[3]}
+        for row in rows
+    ]
+
+
 @app.get("/api/v1/organizations/current", tags=["organizations"])
 def current_organization(context: Annotated[dict, Depends(get_tenant_context)]) -> dict:
     return {"id": str(context["id"]), "name": context["name"], "role": context["role"]}
