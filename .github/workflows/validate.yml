@@ -65,7 +65,7 @@ jobs:
           docker compose up -d web
           web_ready=false
           for attempt in $(seq 1 30); do
-            if docker compose exec -T web wget -q -O /dev/null http://127.0.0.1:8080/health/ready >/dev/null 2>&1; then
+            if docker compose exec -T web curl -fsS http://127.0.0.1:8080/health/ready >/dev/null 2>&1; then
               web_ready=true
               break
             fi
@@ -76,8 +76,8 @@ jobs:
             docker compose logs --no-color --tail 200 web
             exit 1
           fi
-          docker compose exec -T web sh -c "wget -q -O - http://127.0.0.1:8080/ | grep -q 'JAI'"
-          docker compose exec -T web wget -q -O /dev/null http://127.0.0.1:8080/app.js
+          docker compose exec -T web sh -c "curl -fsS http://127.0.0.1:8080/ | grep -q 'JAI'"
+          docker compose exec -T web curl -fsS http://127.0.0.1:8080/app.js -o /dev/null
           docker compose down -v
 
       - name: Check required product files
@@ -87,6 +87,7 @@ jobs:
           test -f apps/web/index.html
           test -f apps/web/app.js
           test -f apps/web/nginx.conf
+          test -f apps/web/Dockerfile
           test -f apps/api/migrate.py
           test -f apps/api/tests/integration_smoke.py
           test -f docker-compose.yml
