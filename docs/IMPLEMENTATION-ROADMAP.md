@@ -124,3 +124,15 @@ Define health checks, structured logs, metrics, error/latency or device-health s
 ### Security and release gates
 
 Use NIST SSDF SP 800-218 v1.1 as the SDLC baseline. For web/API components, select and document a proportionate OWASP ASVS 5.0.0 verification level and map applicable versioned requirements; classify weaknesses with CWE and use OWASP Top 10/Cheat Sheets. For other project types, use relevant CIS and platform/vendor hardening guidance. Review least-privilege CI, protected reviews, reproducible builds, unit/integration tests, SAST, SCA, secret scanning, license review, IaC/container scanning where applicable, SBOM, signed/provenanced artifacts where feasible, deployment/rollback and backup-restore evidence for stateful systems. Apply SLSA v1.2 and OpenSSF Scorecard practices proportionately. A checklist is not certification. Status remains NOT ASSESSED until test output, evidence reference, reviewer and date are recorded.
+
+## First Windows acceptance gate: clean install and local login
+
+The business foundation and local AI changes ([PR #14](https://github.com/binesheb/jai/pull/14), [PR #15](https://github.com/binesheb/jai/pull/15)) are merged. At baseline `6ca33dd9190d8b131911e1795b532a3eca4085e8`, [CI](https://github.com/binesheb/jai/actions/runs/50647758967), [validation](https://github.com/binesheb/jai/actions/runs/50647759103), and [incident workflow](https://github.com/binesheb/jai/actions/runs/50647759024) passed. That evidence does not certify a Windows installation.
+
+| Gate | Status | Acceptance criteria |
+|---|---|---|
+| JAI-WIN-001: clean Windows install | OPEN | On a clean, supported Windows test host with Docker ready, record the checked-out candidate SHA. Review and run the checked-out `install.ps1` using the [README setup instructions](../README.md). Use a fictional organization. Complete first-time setup, sign in as the test administrator, restart the installed stack, and confirm the same login and organization still work. Verify required database credentials are created without recording or sharing their values. |
+| JAI-WIN-002: upgrade and recovery | PLANNED | After JAI-WIN-001 passes, rehearse an upgrade and restore using disposable data; verify credentials and test records survive. |
+| JAI-AI-001: local model acceptance | PLANNED | After JAI-WIN-001 passes, follow the [local AI guide](local-ai.md) to select an installed model. Verify a synthetic sales question and a cited document answer without cloud AI access. |
+
+Record Windows and Docker versions, candidate SHA, pass/fail per check, and sanitized evidence. Do not treat the hosted CI result as a substitute for JAI-WIN-001. No production setup or real company records are required for this step.
