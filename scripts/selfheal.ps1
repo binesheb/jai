@@ -24,6 +24,7 @@ function Log([string]$Message,[string]$Level="INFO") {
 function Invoke-Step([string]$Name,[scriptblock]$Action) {
   Log "REPAIR START: $Name"
   try {
+    $global:LASTEXITCODE = 0
     & $Action 2>&1 | ForEach-Object { Log "$Name :: $($_.ToString())"; Write-Host $_ }
     if($LASTEXITCODE -and $LASTEXITCODE -ne 0){ throw "Exit code $LASTEXITCODE" }
     Log "REPAIR COMPLETE: $Name"
@@ -319,10 +320,19 @@ if(Test-Path (Join-Path $Repo ".git")){
   Push-Location $Repo
   try {
     if(-not (Invoke-Step "Refreshing JAI source" {
-      git -c http.version=HTTP/1.1 -c credential.interactive=never fetch --all --prune
-      git -c http.version=HTTP/1.1 -c credential.interactive=never pull --ff-only
+      $origin = (git remote get-url origin | Out-String).Trim()
+      if ($LASTEXITCODE -ne 0 -or $origin -notin @("https://github.com/binesheb/jai.git","git@github.com:binesheb/jai.git","ssh://git@github.com/binesheb/jai.git")) { throw "Untrusted origin." }
+      $branch = (git rev-parse --abbrev-ref HEAD | Out-String).Trim()
+      if ($LASTEXITCODE -ne 0 -or $branch -ne "main") { throw "Checkout must be on main." }
+      $status = (git status --porcelain | Out-String).Trim()
+      if ($LASTEXITCODE -ne 0 -or $status) { throw "Worktree is dirty or unavailable." }
+      git -c http.version=HTTP/1.1 -c credential.interactive=never fetch origin main --prune
+      if ($LASTEXITCODE -ne 0) { throw "Fetch failed; existing files preserved." }
+      $relation = (git rev-list --left-right --count HEAD...origin/main | Out-String).Trim() -split "\s+"
+      if ($LASTEXITCODE -ne 0 -or [int]$relation[0] -ne 0) { throw "Local main is ahead or diverged." }
+      git merge --ff-only origin/main
     })){
-      if(Refresh-RepositoryFromArchive){ $fixed=$true }
+      Log "Source refresh skipped; existing checkout preserved. Continuing diagnostics against installed source." "WARN"
     }
   } finally { Pop-Location }
 }
@@ -376,7 +386,7 @@ if(Docker-Ready -and (Test-Path (Join-Path $Repo "docker-compose.yml"))){
 $health=Join-Path $Repo "scripts\healthcheck.ps1"
 $healthPassed=$false
 if(Test-Path $health){
-  & $health
+  & powershell.exe -NoProfile -File $health
   if($LASTEXITCODE -eq 0){
     Log "SELF-HEAL SUCCESS: JAI health check passed."
     $healthPassed=$true

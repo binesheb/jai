@@ -14,7 +14,7 @@ function RemovePath([string]$Path) {
   if (Test-Path -LiteralPath $Path) {
     Log "Removing: $Path"
     try { Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop; Log "Removed: $Path" }
-    catch { Log "Could not remove $Path : $($_.Exception.Message)" "WARN" }
+    catch { Log "Could not remove $Path : $($_.Exception.Message)" "ERROR"; throw }
   }
 }
 
@@ -46,9 +46,13 @@ if (Get-Command docker -ErrorAction SilentlyContinue) {
     Push-Location $RepoDir
     try {
       docker compose down --volumes --remove-orphans --rmi local 2>&1 | ForEach-Object { Log "docker :: $($_.ToString())" }
-    } catch { Log "Docker cleanup failed: $($_.Exception.Message)" "WARN" }
+      if ($LASTEXITCODE -ne 0) { throw "Docker Compose cleanup failed (exit $LASTEXITCODE)." }
+    } catch { Log "Docker cleanup failed: $($_.Exception.Message); installation retained." "ERROR"; exit 1 }
     finally { Pop-Location }
   }
+} elseif (Test-Path (Join-Path $RepoDir "docker-compose.yml")) {
+  Log "Docker unavailable; refusing to remove installation while container resources may still exist." "ERROR"
+  exit 1
 }
 
 # Remove JAI-specific scheduled tasks/services if later versions create them.
