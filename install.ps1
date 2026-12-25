@@ -743,8 +743,7 @@ try {
 
   if (-not (Test-Path (Join-Path $RepoDir ".git"))) {
     if (Test-Path $RepoDir) {
-      Log "Removing incomplete repository directory: $RepoDir" "WARN"
-      Remove-Item -Recurse -Force $RepoDir
+      throw "Existing non-Git installation at $RepoDir. Preserve its configuration and data and use an approved recovery or migration; refusing automatic deletion."
     }
 
     try {
@@ -756,86 +755,33 @@ try {
       Install-RepositoryFromArchive
     }
   } else {
-    # Existing checkout: recover automatically from stale locks, broken refs,
-    # divergence, or a transient fetch failure before giving up.
+    # Do not overwrite operator changes or point the installer at an unexpected source.
+    $existingStatus = & $GitExe -C $RepoDir status --porcelain
+    if ($LASTEXITCODE -ne 0 -or ($existingStatus | Out-String).Trim()) { throw "Existing checkout is dirty or cannot be inspected. Preserve it and resolve changes first." }
+    $existingOrigin = (& $GitExe -C $RepoDir remote get-url origin | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $existingOrigin -notin @("https://github.com/$Repo.git","git@github.com:$Repo.git","ssh://git@github.com/$Repo.git")) { throw "Untrusted repository origin; refusing update." }
+    $existingBranch = (& $GitExe -C $RepoDir rev-parse --abbrev-ref HEAD | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $existingBranch -ne "main") { throw "Existing checkout must be on main." }
+    # Existing checkout: recover automatically from transient fetch failure before giving up.
     try {
       Run-With-Retry "git fetch" {
         & $GitExe -c http.version=HTTP/1.1 -c credential.interactive=never -C $RepoDir fetch origin main --prune
       } -Attempts 3 -DelaySeconds 5
     } catch {
-      Log "Git fetch failed. Starting automatic repository recovery." "WARN"
-      try {
-        $gitStatus = @(& $GitExe -C $RepoDir status --porcelain=v1 -b 2>&1)
-        foreach ($line in $gitStatus) { Log "git status :: $($line.ToString())" "WARN" }
-        $gitHead = @(& $GitExe -C $RepoDir rev-parse --verify HEAD 2>&1)
-        foreach ($line in $gitHead) { Log "git head :: $($line.ToString())" "WARN" }
-      } catch {
-        Log "Unable to collect Git diagnostics: $($_.Exception.Message)" "WARN"
-      }
-      $lockFiles = @(
-        (Join-Path $RepoDir ".git\index.lock"),
-        (Join-Path $RepoDir ".git\packed-refs.lock"),
-        (Join-Path $RepoDir ".git\FETCH_HEAD.lock"),
-        (Join-Path $RepoDir ".git\refs\remotes\origin\main.lock")
-      )
-      foreach ($lock in $lockFiles) {
-        if (Test-Path $lock) {
-          Log "Removing stale Git lock: $lock" "WARN"
-          Remove-Item -Force $lock -ErrorAction SilentlyContinue
-        }
-      }
-
-      Run-Command "git remote repair" {
-        & $GitExe -C $RepoDir remote set-url origin "https://github.com/$Repo.git"
-      }
-
-      try {
-        Run-Command "git fsck" {
-          & $GitExe -C $RepoDir fsck --full
-        }
-      } catch {
-        Log "Git fsck reported repository problems; attempting clean re-clone." "WARN"
-      }
-
-      try {
-        Run-With-Retry "git fetch recovery" {
-          & $GitExe -C $RepoDir fetch origin main --prune
-        } -Attempts 2 -DelaySeconds 5
-      } catch {
-        $backup = "$RepoDir.recovery-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-        Log "Repository recovery fetch failed. Moving checkout to $backup and cloning clean." "WARN"
-        Move-Item -LiteralPath $RepoDir -Destination $backup -Force
-        if (Test-Path -LiteralPath $RepoDir) {
-          Log "Repository directory still exists after recovery move; removing it before clean clone." "WARN"
-          Remove-Item -LiteralPath $RepoDir -Recurse -Force
-        }
-        try {
-          Run-With-Retry "git clean clone" {
-            # A failed git clone can leave a partial destination behind. Remove that
-            # partial checkout before each retry so the next clone cannot fail with
-            # "destination path already exists and is not an empty directory".
-            if (Test-Path -LiteralPath $RepoDir) {
-              Remove-Item -LiteralPath $RepoDir -Recurse -Force -ErrorAction SilentlyContinue
-            }
-            & $GitExe clone "https://github.com/$Repo.git" $RepoDir
-          } -Attempts 2 -DelaySeconds 5
-        } catch {
-          Log "Clean Git clone failed. Falling back to the GitHub source archive." "WARN"
-          Install-RepositoryFromArchive
-        }
-      }
+      throw "Existing checkout fetch failed. Its configuration and data were preserved; diagnose Git/network before retrying. $($_.Exception.Message)"
     }
 
     # The installer is authoritative: deploy the repository's current main branch.
     # Archive fallback deployments intentionally have no .git directory, so they
     # must not be sent through Git checkout/reset commands.
     if (Test-Path -LiteralPath (Join-Path $RepoDir ".git")) {
-      Run-Command "git checkout main" {
-        & $GitExe -C $RepoDir checkout -B main origin/main
+      Run-Command "git merge main (fast-forward only)" {
+        & $GitExe -C $RepoDir merge --ff-only origin/main
       }
-      Run-Command "git reset --hard origin/main" {
-        & $GitExe -C $RepoDir reset --hard origin/main
-      }
+      $localRevision = (& $GitExe -C $RepoDir rev-parse HEAD | Out-String).Trim()
+      if ($LASTEXITCODE -ne 0) { throw "Cannot determine installed source revision." }
+      $remoteRevision = (& $GitExe -C $RepoDir rev-parse origin/main | Out-String).Trim()
+      if ($LASTEXITCODE -ne 0 -or $localRevision -ne $remoteRevision) { throw "Local revision is not the fetched main revision; refusing deployment." }
     } else {
       Log "Repository was deployed from the GitHub source archive; skipping Git checkout/reset."
     }

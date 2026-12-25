@@ -5,5 +5,9 @@ function Require-Command($name) {
 }
 Require-Command git
 Require-Command docker
-if (Get-Command wsl.exe -ErrorAction SilentlyContinue) { wsl --status } else { Write-Warning "WSL2 is not installed." }
+if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { throw "WSL2 is not installed." }
+wsl --status
+if ($LASTEXITCODE -ne 0) { throw "WSL status check failed (exit $LASTEXITCODE)." }
+docker compose version
+if ($LASTEXITCODE -ne 0) { throw "Docker Compose is unavailable." }
 Write-Host "Prerequisite check complete."

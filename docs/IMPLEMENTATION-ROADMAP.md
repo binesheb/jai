@@ -136,3 +136,12 @@ The business foundation and local AI changes ([PR #14](https://github.com/binesh
 | JAI-AI-001: local model acceptance | PLANNED | After JAI-WIN-001 passes, follow the [local AI guide](local-ai.md) to select an installed model. Verify a synthetic sales question and a cited document answer without cloud AI access. |
 
 Record Windows and Docker versions, candidate SHA, pass/fail per check, and sanitized evidence. Do not treat the hosted CI result as a substitute for JAI-WIN-001. No production setup or real company records are required for this step.
+
+
+### Lifecycle maintenance — 2026-12-25
+
+| ID | Severity | Status | Evidence, remediation and acceptance |
+|---|---|---|---|
+| JAI-OPS-UPD-001 | High | FIXED—UNVERIFIED | install no longer deletes pre-existing non-Git directory, force-resets existing checkout or automatically removes existing checkout after fetch failure; checks clean trusted main and exact fast-forward target. update validates native command results and Compose config/rebuild, checks main/clean/ancestry, and healthcheck fails if deployment absent; bootstrap checks WSL/Compose status. Acceptance: CI parser/Compose and clean Windows staging rerun, failed fetch and dirty/diverged scenarios preserve config and DB, health passes, backup and rollback rehearsal. JAI-WIN-001 remains OPEN, uninstall/selfheal and service migrations require separate qualification. |
+
+Source-level review; no production host changes or real-data operations. Reviewer: automated maintenance; Windows lifecycle qualification remains open until objective runtime evidence.

@@ -14,6 +14,7 @@ $script:Failed = $false
 
 function Check([string]$Name, [scriptblock]$Action) {
   try {
+    $global:LASTEXITCODE = 0
     & $Action 2>&1 | ForEach-Object { Log "$Name :: $($_.ToString())" }
     if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
       throw "Exit code $LASTEXITCODE"
@@ -73,6 +74,9 @@ if (Test-Path (Join-Path $Repo "docker-compose.yml")) {
   } finally {
     Pop-Location
   }
+} else {
+  Log "Compose deployment not found at $Repo." "ERROR"
+  $script:Failed = $true
 }
 
 if ($script:Failed) {
