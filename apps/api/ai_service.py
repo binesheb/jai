@@ -42,7 +42,13 @@ def _ollama_request(method: str, path: str, payload: dict[str, Any] | None = Non
                         f"Required local model is not installed. Pull the configured model first. ({detail})"
                     )
                 raise AIServiceError(f"Local AI runtime returned HTTP {response.status_code}: {detail}")
-            return response.json()
+            try:
+                data = response.json()
+            except ValueError as exc:
+                raise AIServiceError("Local AI runtime returned invalid JSON.") from exc
+            if not isinstance(data, dict):
+                raise AIServiceError("Local AI runtime returned an invalid response.")
+            return data
     except AIServiceError:
         raise
     except httpx.ConnectError as exc:
@@ -58,11 +64,18 @@ def _ollama_request(method: str, path: str, payload: dict[str, Any] | None = Non
 def get_runtime_status() -> dict[str, Any]:
     try:
         response = _ollama_request("GET", "/api/tags")
-        models = sorted(
-            item.get("name", item.get("model", ""))
-            for item in response.get("models", [])
-            if item.get("name", item.get("model"))
-        )
+        entries = response.get("models")
+        if not isinstance(entries, list):
+            raise AIServiceError("Local AI runtime returned an invalid model list.")
+        models: list[str] = []
+        for item in entries:
+            if not isinstance(item, dict):
+                raise AIServiceError("Local AI runtime returned an invalid model entry.")
+            name = item.get("name", item.get("model"))
+            if not isinstance(name, str) or not name.strip():
+                raise AIServiceError("Local AI runtime returned an invalid model name.")
+            models.append(name)
+        models.sort()
         return {
             "runtime_available": True,
             "chat_model": CHAT_MODEL or None,

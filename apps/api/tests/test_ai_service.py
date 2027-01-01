@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import httpx
 import pytest
 
 import ai_service
@@ -335,3 +336,74 @@ def test_retrieved_knowledge_is_passed_as_untrusted_tool_output(monkeypatch):
     knowledge_message = next(message for message in messages if message.get("tool_name") == "knowledge_search")
     assert knowledge_message["role"] == "tool"
     assert injected_text in knowledge_message["content"]
+
+@pytest.mark.parametrize("body", [
+    b"<html>unexpected response</html>",
+    b"null",
+    b"[]",
+    b'"not an object"',
+])
+def test_successful_http_with_invalid_payload_uses_safe_runtime_error(monkeypatch, body):
+    client = httpx.Client
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.path)
+        return httpx.Response(200, content=body)
+
+    monkeypatch.setattr(
+        ai_service.httpx, "Client",
+        lambda **kwargs: client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    status = ai_service.get_runtime_status()
+    assert seen == ["/api/tags"]
+    assert status["runtime_available"] is False
+    assert status["chat_model_available"] is False
+    assert status["embedding_model_available"] is False
+    assert status["available_models"] == []
+    assert status["message"] in {
+        "Local AI runtime returned invalid JSON.",
+        "Local AI runtime returned an invalid response.",
+    }
+
+
+@pytest.mark.parametrize("response", [
+    {},
+    {"models": None},
+    {"models": {}},
+    {"models": ["unexpected"]},
+    {"models": [{"name": 42}]},
+    {"models": [{"name": " "}]},
+    {"models": [{"name": "valid:latest"}, {"model": None}]},
+])
+def test_runtime_status_rejects_malformed_model_inventory(monkeypatch, response):
+    monkeypatch.setattr(ai_service, "_ollama_request", lambda *_args, **_kwargs: response)
+    status = ai_service.get_runtime_status()
+    assert status["runtime_available"] is False
+    assert status["chat_model_available"] is False
+    assert status["embedding_model_available"] is False
+    assert status["available_models"] == []
+    assert status["message"].startswith("Local AI runtime returned an invalid model")
+
+
+def test_empty_model_inventory_is_a_healthy_runtime_without_installed_models(monkeypatch):
+    monkeypatch.setattr(ai_service, "_ollama_request", lambda *_args, **_kwargs: {"models": []})
+    status = ai_service.get_runtime_status()
+    assert status["runtime_available"] is True
+    assert status["chat_model_available"] is False
+    assert status["embedding_model_available"] is False
+    assert status["available_models"] == []
+
+
+def test_valid_model_inventory_uses_name_and_legacy_model_keys(monkeypatch):
+    monkeypatch.setattr(ai_service, "CHAT_MODEL", "chat:latest")
+    monkeypatch.setattr(ai_service, "EMBEDDING_MODEL", "embedding")
+    monkeypatch.setattr(
+        ai_service, "_ollama_request",
+        lambda *_args, **_kwargs: {"models": [{"model": "embedding:latest"}, {"name": "chat:latest"}]},
+    )
+    status = ai_service.get_runtime_status()
+    assert status["runtime_available"] is True
+    assert status["chat_model_available"] is True
+    assert status["embedding_model_available"] is True
+    assert status["available_models"] == ["chat:latest", "embedding:latest"]
