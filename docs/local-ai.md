@@ -71,6 +71,8 @@ The local model can request only these typed, read-only application tools:
 
 The API validates tool names and arguments, permits at most four tool calls per chat, caps the final model response at 20,000 characters, executes fixed SQL through a dedicated tenant-scoped `jai_ai` database connection, and audits each tool call. Monetary aggregates are grouped by the recorded three-letter currency; JAI does not add unlike currencies together or silently convert them. Product results identify their sale currency and rank the top products independently within each currency. The model receives results, not database credentials or unrestricted SQL access.
 
+A reachable local runtime that returns invalid JSON, a non-object response or malformed model inventory is reported as unavailable with a safe error message. An empty but valid model list is a reachable runtime with no installed models.
+
 An explicitly tagged model setting (for example, `qwen3:8b`) must match an installed Ollama tag exactly. An untagged model name resolves only to that model's `:latest` tag; it does not match an arbitrary size or quantization tag.
 
 There are no AI write tools in this stage. Sales, customer, product, loyalty and policy changes continue through validated business APIs with normal authorization.
